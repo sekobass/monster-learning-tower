@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" preserveAspectRatio="xMidYMid slice">
+<defs>
+ <radialGradient id="light"><stop stop-color="#426782"/><stop offset=".7" stop-color="#20334f"/><stop offset="1" stop-color="#10223e"/></radialGradient>
+ <linearGradient id="rock" x2="0" y2="1"><stop stop-color="#43516b"/><stop offset="1" stop-color="#1d2943"/></linearGradient>
+ <linearGradient id="crystal" x2=".86" y2="1"><stop stop-color="#bbfff8"/><stop offset=".58" stop-color="#58bfcc"/><stop offset="1" stop-color="#525ca2"/></linearGradient>
+ <g id="gem"><path d="M-22 0-29-61-13-86 0-100 25-70 23 0Z" fill="url(#crystal)" stroke="#77d6e0" stroke-width="2"/><path d="M-13-86 5-66 10 0M5-66 25-70" fill="none" stroke="#e4fffd" stroke-opacity=".65"/></g>
+</defs>
+<path fill="url(#light)" d="M0 0h1200v520H0Z"/>
+<path fill="#344e69" d="m189 338 102-124 78-10 52-105 120-45 134 0 104 53 59 87 91 42 90 106Z"/>
+<path fill="#263e59" d="m349 359 96-99 60-16 35-83 68-48 73 9 54 51 24 91 94 88Z"/>
+<path fill="#355d76" opacity=".58" d="m463 355 81-30 39-91 48-26 26 67 36 28 59 57Z"/>
+<path fill="#26344f" d="M0 0h1200v315l-63-25-44-125-49 78-8-158-74 66-25-102-63 30-60-34-78 62-63-81-58 28-58-28-55 72-101-27L375 28l-54 53-13-41-66 88-31-62-56 107-28-70-45 175L0 325Z"/>
+<path fill="url(#rock)" d="M0 353 166 316l141 34 190-17 129 23 182-24 166 14 226-44v218H0Z"/>
+<path fill="none" stroke="#5a6984" stroke-opacity=".6" stroke-width="2" d="m0 459 172-28 95 19 68 49m-54-133 40 19 137-4 54 24m102 115 82-59 104 9 38-31 121 15m46-87-66 40-78 5 3 25"/>
+<g opacity=".67" fill="#75dbe2"><ellipse cx="105" cy="386" rx="110" ry="30"/><ellipse cx="1116" cy="399" rx="123" ry="26"/><ellipse cx="694" cy="445" rx="62" ry="10"/></g>
+<use href="#gem" transform="translate(85 390) rotate(-22) scale(1.38)"/><use href="#gem" transform="translate(131 390) rotate(18) scale(.82)"/><use href="#gem" transform="translate(1124 407) rotate(12) scale(1.42)"/><use href="#gem" transform="translate(1082 395) rotate(-24) scale(.87)"/><use href="#gem" transform="translate(691 443) rotate(24) scale(.5)"/>
+</svg>

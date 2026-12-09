@@ -1297,131 +1297,6 @@ footer span {
   color: #365789;
   white-space: nowrap;
 }
-.arena {
-  background:
-    linear-gradient(0deg, #181020d9, #27193391),
-    url('./tower.svg') center 48% / cover;
-  min-height: 345px;
-  padding: 15px 18px 9px;
-  overflow: hidden;
-}
-.arena-side {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 37px minmax(0, 1fr);
-  gap: 8px;
-  align-items: center;
-}
-.army h3 {
-  text-align: center;
-  color: #edcfe7;
-  margin-bottom: 5px;
-}
-.army.enemy h3 {
-  color: #ffd3aa;
-}
-.army-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-}
-.combatant {
-  position: relative;
-  display: grid;
-  justify-items: center;
-  align-content: start;
-  min-width: 0;
-  padding: 2px;
-  transition:
-    filter 0.26s,
-    opacity 0.26s;
-}
-.combatant.down {
-  filter: grayscale(0.95);
-  opacity: 0.38;
-}
-.combat-sprite {
-  width: 100%;
-  max-width: 86px;
-  position: relative;
-}
-.combatant strong {
-  font-size: 0.73rem;
-  line-height: 1.25;
-  text-align: center;
-}
-.hp {
-  width: 92%;
-  border-radius: 8px;
-  background: #5b3b58;
-  height: 5px;
-  margin-top: 4px;
-  overflow: hidden;
-}
-.hp i {
-  display: block;
-  height: 100%;
-  border-radius: 8px;
-  background: #a5e4ae;
-  transition: width 0.24s;
-}
-.enemy .hp i {
-  background: #ff9e91;
-}
-.hp-label,
-.statuses {
-  font-size: 0.63rem;
-  line-height: 1.45;
-  color: #f3def1;
-}
-.statuses {
-  color: #fbd590;
-  min-height: 1.4em;
-  text-align: center;
-}
-.pop {
-  font-weight: 900;
-  font-size: 1.2rem;
-  position: absolute;
-  top: -5px;
-  left: 50%;
-  transform: translateX(-50%);
-  text-shadow:
-    0 2px 2px #27182b,
-    0 0 7px #231028;
-  z-index: 3;
-  pointer-events: none;
-}
-.pop.heal {
-  color: #b4f3a5;
-}
-.pop.critical {
-  color: #ffdc6d;
-  font-size: 1.5rem;
-}
-.vs {
-  text-align: center;
-  color: #ffdb9b;
-  font-weight: 900;
-  text-shadow: 0 0 12px #f7a864;
-}
-.battle-action {
-  margin-top: 8px;
-  min-height: 31px;
-  text-align: center;
-  font-size: 1.03rem;
-  font-weight: 780;
-  text-shadow: 0 0 7px #311834;
-}
-.battle-action.ultimate {
-  color: #ffe1a8;
-  letter-spacing: 0.04em;
-}
-.no-motion * {
-  transition: none !important;
-}
-.battle-controls {
-  justify-content: center;
-}
 .result-banner {
   text-align: center;
   margin-bottom: 12px;
@@ -1773,30 +1648,6 @@ details + details {
   .enemy-grid {
     grid-template-columns: repeat(auto-fit, minmax(78px, 1fr));
   }
-  .arena {
-    padding: 9px 6px;
-    min-height: 263px;
-  }
-  .arena-side {
-    grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr);
-    gap: 4px;
-  }
-  .army-grid {
-    gap: 3px;
-  }
-  .combatant strong {
-    font-size: 0.64rem;
-  }
-  .hp-label,
-  .statuses {
-    font-size: 0.55rem;
-  }
-  .pop {
-    font-size: 0.92rem;
-  }
-  .pop.critical {
-    font-size: 1.1rem;
-  }
   .result-loot {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -2107,64 +1958,6 @@ details + details {
   width: 54px;
   height: 54px;
 }
-.combat-level {
-  color: #e0efff;
-  font-size: 0.78rem;
-}
-.arena {
-  color: #f3f8ff;
-  background:
-    linear-gradient(0deg, #132443e3, #142b4fbd),
-    url('./tower.svg') center 48% / cover;
-  margin-bottom: 5px;
-  min-height: 0;
-  padding-top: 8px;
-}
-.arena .battle-action {
-  color: #edf7ff;
-}
-.arena .fire {
-  color: #ffc2a6;
-}
-.arena .water {
-  color: #a2e8ff;
-}
-.arena .wood {
-  color: #caf394;
-}
-.arena .light {
-  color: #ffe69a;
-}
-.arena .dark {
-  color: #efbaff;
-}
-.arena .neutral {
-  color: #e2eeff;
-}
-.arena .pop.heal {
-  color: #b4f3a5;
-}
-.arena .pop.critical,
-.arena .battle-action.ultimate {
-  color: #ffe1a8;
-}
-.combat-sprite {
-  max-width: clamp(50px, 12vh, 100px);
-}
-.combatant strong {
-  font-size: 0.83rem;
-}
-.hp-label,
-.statuses {
-  font-size: 0.76rem;
-}
-.battle-controls {
-  margin: 0 0 8px;
-  gap: 5px;
-}
-.battle-controls .btn {
-  min-height: 38px;
-}
 .question {
   border-color: #bdded0;
 }
@@ -2292,15 +2085,7 @@ details + details {
   .team-detail-head .btn {
     padding-inline: 8px;
   }
-  .combatant strong {
-    font-size: 0.72rem;
-    overflow-wrap: anywhere;
-  }
-  .hp-label,
-  .statuses,
-  .combat-level {
-    font-size: 0.68rem;
-  }
+
 }
 @media (max-height: 800px) and (min-width: 681px) {
   .hero {
@@ -2327,34 +2112,6 @@ details + details {
   display: inline;
 }
 
-@media (max-height: 550px) and (min-width: 681px) {
-  .battle-play {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 6px;
-  }
-  .battle-play .page-head,
-  .battle-play .battle-controls {
-    margin: 0;
-  }
-  .battle-play .arena {
-    grid-column: 1 / -1;
-    padding-block: 6px;
-  }
-  .battle-play .combat-sprite {
-    max-width: 54px;
-  }
-  .battle-play .army-grid {
-    row-gap: 2px;
-  }
-  .battle-play .battle-action {
-    margin-top: 3px;
-    min-height: 23px;
-  }
-}
-
-.army h3,
 .page-head p,
 .team-training-delta {
   overflow-wrap: anywhere;

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" preserveAspectRatio="xMidYMid slice">
+<defs>
+ <linearGradient id="wall" x2="0" y2="1"><stop stop-color="#233452"/><stop offset=".7" stop-color="#485275"/><stop offset="1" stop-color="#283450"/></linearGradient>
+ <linearGradient id="floor" x2="0" y2="1"><stop stop-color="#526b80"/><stop offset="1" stop-color="#263756"/></linearGradient>
+ <linearGradient id="glass" x2="0" y2="1"><stop stop-color="#305995"/><stop offset="1" stop-color="#ab85b8"/></linearGradient>
+ <radialGradient id="glow"><stop stop-color="#ffc78e" stop-opacity=".58"/><stop offset="1" stop-color="#ffad79" stop-opacity="0"/></radialGradient>
+ <pattern id="masonry" width="105" height="45" patternUnits="userSpaceOnUse"><path fill="none" stroke="#a79db4" stroke-opacity=".17" d="M0 0h105M0 22h105M29 0v22m51 0v23"/></pattern>
+ <g id="pillar"><path d="M-29 0h58v352h-58z" fill="#3f5272"/><path d="M-17 0h13v354h-13z" fill="#60738e"/><path d="M9 0h19v358H9z" fill="#283a58"/><path d="M-39 34h78v16h-78zM-41 335h82v26h-82z" fill="#5e6686"/></g>
+ <g id="torch"><ellipse fill="url(#glow)" rx="100" ry="118"/><path d="M-9 2h18l-5 25h-8Z" fill="#9a7f83"/><path d="M-12-3q-5-9 6-21 1 7 5 7 5-11 6-17 15 15 8 28-11 11-25 3Z" fill="#ffc387"/><path d="M-5-5q-1-5 6-12 7 7 3 12Z" fill="#fff2ba"/></g>
+</defs>
+<path fill="url(#wall)" d="M0 0h1200v520H0Z"/><path fill="url(#masonry)" d="M0 0h1200v361H0Z"/>
+<path d="M389 343V211Q390 101 599 24q209 77 212 187v132Z" fill="#223451" stroke="#667592" stroke-width="13"/>
+<path d="M411 326V213q3-100 188-169 186 69 190 169v113Z" fill="url(#glass)"/>
+<path fill="none" stroke="#758db4" opacity=".65" stroke-width="9" d="M599 45v285m-96-236v237m192-237v237M416 258h368M415 207h370"/>
+<circle cx="600" cy="155" r="51" fill="none" stroke="#d6bee0" stroke-width="2" opacity=".65"/>
+<path d="m600 112 9 34 34 9-34 8-9 34-8-34-35-8 35-9z" fill="#f7dcae"/><path d="m480 298 53-24 72 12 57-28 75 22v46H477Z" fill="#5d6f96"/>
+<path fill="url(#floor)" d="M0 351h1200v169H0Z"/>
+<g fill="none" stroke="#8c99ac" opacity=".37"><path d="M0 391h1200M0 441h1200M0 495h1200M143 520l307-170m-88 170 146-170m87 170 5-170m223 170-133-170m354 170L749 350"/></g>
+<ellipse cx="600" cy="414" rx="184" ry="43" fill="none" stroke="#91a7c0" stroke-width="2" opacity=".57"/>
+<use href="#pillar" x="165"/><use href="#pillar" x="327"/><use href="#pillar" x="872"/><use href="#pillar" x="1035"/>
+<use href="#torch" x="244" y="186"/><use href="#torch" x="953" y="186"/>
+</svg>

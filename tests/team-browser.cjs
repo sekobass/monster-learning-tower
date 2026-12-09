@@ -145,7 +145,7 @@ async function run() {
       assert.match(await page.locator('.page-head p').textContent(), /1階/);
       await btn('このチームで出撃').click();
       assert.equal(await page.locator('.army.ally .combatant').count(), 1);
-      assert.match(await page.locator('.army.ally h3').textContent(), /第25探検隊/);
+      assert.match(await page.locator('.army.ally h2').textContent(), /第25探検隊/);
       await inViewport(btn('一時停止'), 'battle controls');
       await inViewport(page.locator('.arena'), 'arena');
       await overflow('battle');
@@ -158,7 +158,12 @@ async function run() {
         }
         await btn('別チームで出撃').click();
         assert.equal(await summary(25).getAttribute('aria-expanded'), 'true');
-        assert.match(await row(25).getByText(/^最終出撃 /).textContent(), /最終出撃/);
+        assert.match(
+          await row(25)
+            .getByText(/^最終出撃 /)
+            .textContent(),
+          /最終出撃/,
+        );
         await page.getByLabel('チームの並べ替え').selectOption('sortie');
         assert.equal(await page.locator('.team-summary').first().getAttribute('data-value'), '25');
         await page.reload();

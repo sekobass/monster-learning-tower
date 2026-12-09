@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" preserveAspectRatio="xMidYMid slice">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#163a39"/><stop offset=".63" stop-color="#568370"/><stop offset="1" stop-color="#acd38f"/></linearGradient>
+ <linearGradient id="floor" x2="0" y2="1"><stop stop-color="#62866c"/><stop offset="1" stop-color="#253c42"/></linearGradient>
+ <radialGradient id="light"><stop stop-color="#fbffd5" stop-opacity=".9"/><stop offset="1" stop-color="#eef89d" stop-opacity="0"/></radialGradient>
+ <g id="tree"><path fill="#31544f" d="m-19 367 8-121-11-71-23-41 29 20 12 23 3-126 12 38 2 98 33-51 24-16-24 37-29 75 13 137z"/><path fill="#497365" d="M-2 349 4 200l3-83 5 91-6 125Z"/><path fill="#234b45" d="M-115 107q-37-40 9-68-5-36 50-38Q-46-23-4-9 28-31 58-5 111-8 108 22q48 13 37 50 10 31-54 41-28 31-79 9-41 28-78 4-31 12-49-19Z"/></g>
+</defs>
+<path fill="url(#sky)" d="M0 0h1200v520H0z"/><ellipse fill="url(#light)" cx="655" cy="125" rx="490" ry="290"/>
+<path fill="#4d786a" opacity=".57" d="M0 218l103-39 85 33 146-60 180 64 68-35 103 42 178-69 94 39 98-16 145 42v180H0Z"/>
+<g opacity=".55"><use href="#tree" transform="translate(218 -16) scale(.82)"/><use href="#tree" transform="translate(476 -34) scale(.74)"/><use href="#tree" transform="translate(791 -31) scale(.85)"/><use href="#tree" transform="translate(985 -12) scale(.79)"/></g>
+<path fill="url(#floor)" d="M0 350q161-30 286-3t316-11q168-27 276 0t322 5v179H0Z"/>
+<path fill="#aab787" opacity=".39" d="M347 520q50-47 149-99t85-82q47-14 87-3-6 37 40 69l220 115Z"/>
+<use href="#tree" transform="translate(25 -22) scale(1.18)"/><use href="#tree" transform="translate(1110 -20) scale(1.24)"/>
+<path fill="#273e3e" d="M0 416q51-25 88-14l26 16 51 11-81 13-84-4Zm1200-14-73-5-32 20-73 19 93 5 85-13Z"/>
+<g fill="#eaf0af" opacity=".7"><circle cx="320" cy="281" r="4"/><circle cx="535" cy="221" r="3"/><circle cx="621" cy="273" r="3"/><circle cx="842" cy="245" r="4"/><circle cx="962" cy="320" r="3"/><circle cx="169" cy="336" r="4"/></g>
+</svg>
