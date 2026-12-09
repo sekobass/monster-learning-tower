@@ -5,10 +5,11 @@ import { floors } from './data/tower.js';
 import { questionsById } from './data/questions.js';
 import { messages, pickMessage } from './data/messages.js';
 import * as game from './game.js';
-import { enemiesFor, battleFor, battleDelay, effects, skillHelp } from './battle.js';
+import { enemiesFor, battleFor, skillHelp } from './battle.js';
 import * as training from './training.js';
 import { loadGame, saveGame, exportSave, importSave } from './storage.js';
 import { sprite, icon } from './art.js';
+import { arenaMarkup, playArena } from './arena.js';
 
 const app = document.querySelector('#app');
 let state,
@@ -41,6 +42,7 @@ const ui = {
   session: null,
   battle: null,
   recruit: null,
+  growthReveal: null,
   tutorial: 0,
   visit: 0,
 };
@@ -101,7 +103,7 @@ function notify(text) {
 }
 function navigate(view, { keepFloor = false, keepTraining = false, teamFloor = null } = {}) {
   if (ui.battle && !ui.battle.done) {
-    notify('戦闘が終わると移動できます。');
+    app.querySelector('.battle-notice').textContent = '戦闘が終わると移動できます。';
     return;
   }
   if (ui.session?.status === 'question' && view !== 'training') finishTraining(false);
@@ -366,6 +368,7 @@ function upgradeDetail(id) {
     .join('')}</div>
   <p><b>${member.evolved ? m.evolutionSkill : m.skill}</b> Lv.${member.skill} · ${skillHelp[m.effect]} · 覚醒 ${member.awakened}/3</p>
   <p class="speech-inline">「${m.line}」</p><p class="muted">${tip('grow')} ${member.evolved ? '' : `進化の修行条件まであと${goals.evolution}問。`} ${member.awakened < 3 ? `覚醒の修行条件まであと${goals.awakening}問。` : ''}</p>
+  <p class="growth-material-guide">進化の結晶は正解${config.training.rewards.find((r) => r.item === 'evolution').count}問ごと、覚醒の結晶は${config.training.rewards.find((r) => r.item === 'awakening').count}問ごと。マモノの魂は仲間が重複したときに手に入ります。</p>
   <div class="upgrades">${Object.entries(game.upgradeList(state, id))
     .map(([type, info]) => {
       const after = game.stats(id, game.previewUpgrade(member, type));
@@ -594,42 +597,65 @@ function trainingView() {
   </section>`;
 }
 function battleView() {
-  const b = ui.battle,
-    f = b.floor;
-  if (b.done) {
-    const r = b.rewards;
-    return `${heading(b.result.won ? '勝利！' : '敗北', floorTitle(f) + ' · ' + e(b.teamName))}
-    <section class="panel result-panel ${b.result.won ? 'victory' : 'defeat'}"><div class="result-banner"><span>${icon(b.result.won ? 'train' : 'sword')}</span><h2>${b.result.won ? '魔塔の戦いに勝利！' : '作戦を練り直そう'}</h2><p>${b.result.won ? tip('tips') : tip('defeat')}</p></div>
-    <div class="actions">${btn('別チームで出撃', 'select-sortie', f.number, 'blue')}${btn('同じチームで再出撃', 'battle', f.number + '|' + b.team, 'blue')}${btn('チーム一覧へ戻る', 'return-team-battle')}${b.result.won ? go('魔塔へ戻る', 'adventure') : btn('修行で強くなる', 'team-training', b.team, 'green')}${go('仲間を育てる', 'friends')}</div>
-    <div class="result-loot"><div><span>経験値</span><b>+${r.xp}</b></div><div><span>ゴールド</span><b>+${r.gold} G</b></div><div><span>装備</span><b>${r.gear ? gearById[r.gear].name : '—'}</b></div><div><span>素材</span><b>${
-      Object.entries(r.materials)
-        .map(([id, count]) => reward(id, count))
-        .join('、') || '—'
-    }</b></div></div>
-    ${r.joins.length ? `<div class="joined"><h3>新しい仲間が加入！</h3><div>${r.joins.map((id) => `<div class="recruit-art ${byId[id].rarity >= 4 ? 'rare' : ''}">${sprite(id)}<span class="stars">${stars(byId[id].rarity)}</span><b>${label(id)}</b></div>`).join('')}</div></div>` : ''}
-    ${r.levels.length ? `<p class="accent-text">レベルアップ · ${r.levels.map((id) => memberName(id) + ' Lv.' + state.owned[id].level).join('、')}</p>` : ''}
-    <table><thead><tr><th>マモノ</th><th>与ダメージ</th><th>回復量</th></tr></thead><tbody>${b.result.summary.map((row) => `<tr><td>${memberName(row.id)}</td><td>${n(row.damage)}</td><td>${n(row.healing)}</td></tr>`).join('')}</tbody></table>
-    <p>${b.result.won ? '装備や新しい仲間を編成して、次の階へ進もう。' : `前衛に防御型を置き、属性相性と装備を見直そう。あと${toReward('evolution')}問正解で進化の結晶が手に入るぞ！`}</p>
-</section>`;
+  const b = ui.battle;
+  const f = b.floor;
+  if (!b.done) {
+    return `<div class="battle-play">
+      <header class="battle-toolbar"><div><p>${f.zone}</p><h1>${floorTitle(f)}</h1></div>
+        <div class="battle-controls" aria-label="戦闘操作"><span>戦闘速度</span>
+          ${[1, 2, 4].map((speed) => `<button class="btn ${speed === state.speed ? 'selected' : 'secondary'}" data-act="speed" data-value="${speed}" aria-pressed="${speed === state.speed}">${speed}倍</button>`).join('')}
+          ${btn('一時停止', 'pause', '', 'blue')}
+        </div>
+      </header>
+      ${arenaMarkup(b, e(b.teamName))}
+      <p class="battle-notice" role="status"></p>
+    </div>`;
   }
-  const current = b.index > 0 ? b.result.events[b.index - 1].state : b.result.initial;
-  function arenaSide(units, side) {
-    return `<div class="army ${side ? 'enemy' : 'ally'}"><h3>${side ? '魔塔の敵' : e(b.teamName)}</h3><div class="army-grid">${[
-      0, 1, 2, 3, 4, 5,
-    ]
-      .map((slot) => {
-        const u = units.find((unit) => unit.slot === slot);
-        if (!u) return '<div class="battle-empty"></div>';
-        const key = side + '-' + slot,
-          s = current.find((unit) => unit.key === key);
-        return `<div class="combatant ${s.hp ? '' : 'down'}" data-unit="${key}"><div class="combat-sprite">${sprite(u.id, u.evolved)}<span class="pop"></span></div><strong>${u.evolved ? u.evolutionName : u.name}</strong><div class="hp"><i style="width:${(100 * s.hp) / s.max}%"></i></div><small class="combat-level">Lv.${u.level}</small><small class="hp-label">${s.hp} / ${s.max}</small><span class="statuses">${s.effects.map((id) => effects[id]).join(' · ')}</span></div>`;
-      })
-      .join('')}</div></div>`;
-  }
-  return `<div class="battle-play">${heading(floorTitle(f), `オートバトル · 出撃コンボ ${b.result.combo}`)}
-   <div class="toolbar battle-controls"><span>戦闘速度</span>${[1, 2, 4].map((speed) => btn(speed + '倍', 'speed', speed, state.speed === speed ? 'selected' : 'secondary')).join('')}${btn(b.paused ? '再開' : '一時停止', 'pause', '', 'blue')}</div>
-   <div class="panel arena ${state.motion ? '' : 'no-motion'}"><div class="arena-side">${arenaSide(b.allies, 0)}<div class="vs" aria-hidden="true">VS</div>${arenaSide(b.enemies, 1)}</div><div id="battle-action" class="battle-action" aria-live="off">戦闘開始</div></div></div>`;
+
+  const r = b.rewards;
+  const won = b.result.won;
+  const rareGear = r.gear && gearById[r.gear].rarity >= 2;
+  const survivors = new Set(b.result.final.filter((u) => u.hp > 0).map((u) => u.key));
+  const mvp = [...b.result.summary].sort((a, b) => b.damage + b.healing - a.damage - a.healing)[0];
+  return `${heading(won ? '勝利！' : '敗北', floorTitle(f) + ' · ' + e(b.teamName))}
+    <section class="panel result-panel ${won ? 'victory' : 'defeat'} ${state.motion ? '' : 'simple-effects'}">
+      <div class="result-banner victory-stage">
+        <div class="result-caption"><span>${icon(won ? 'train' : 'sword')}</span>
+          <h2>${won ? (f.boss ? `${f.number}階のボスを突破！` : '魔塔の戦いに勝利！') : '次の挑戦にそなえよう'}</h2>
+          <p>${won ? (mvp && (mvp.damage || mvp.healing) ? `${memberName(mvp.id)}が活躍！ 与ダメージ ${n(mvp.damage)} · 回復 ${n(mvp.healing)}` : tip('tips')) : '修行して仲間を強くし、もう一度挑戦しよう！'}</p>
+        </div>
+        ${
+          won
+            ? `<div class="victory-parade" aria-label="勝利したマモノ">${b.allies
+                .filter((unit) => survivors.has('0-' + unit.slot))
+                .map(
+                  (unit, i) =>
+                    `<span style="--celebrate-delay:${i * 75}ms">${sprite(unit.id, unit.evolved)}</span>`,
+                )
+                .join('')}</div>`
+            : ''
+        }
+      </div>
+      <div class="actions">${btn('別チームで出撃', 'select-sortie', f.number, 'blue')}${btn('同じチームで再出撃', 'battle', f.number + '|' + b.team, 'blue')}${btn(won ? 'このチームで修行' : '修行で強くなる', 'team-training', b.team, 'green')}${btn('チーム一覧へ戻る', 'return-team-battle')}${won ? go('魔塔へ戻る', 'adventure') : go('仲間を育てる', 'friends')}</div>
+      <div class="result-loot">
+        <div><span>ゴールド</span><b>+${r.gold} G</b></div>
+        <div><span>経験値</span><b>+${r.xp}</b></div>
+        <div ${rareGear ? 'class="rare-loot"' : ''}><span>${rareGear ? '★ レア装備' : '装備'}</span><b>${r.gear ? gearById[r.gear].name : '—'}</b></div>
+        <div><span>素材</span><b>${
+          Object.entries(r.materials)
+            .map(([id, count]) => reward(id, count))
+            .join('、') || '—'
+        }</b></div>
+      </div>
+      ${r.levels.length ? `<div class="battle-levelups"><b>レベルアップ！</b><span>${r.levels.map((id) => memberName(id) + ' Lv.' + state.owned[id].level).join('、')}</span></div>` : ''}
+      ${r.joins.length ? `<div class="joined"><h3>新しい仲間が加入！</h3><div>${r.joins.map((id) => `<div class="recruit-art ${byId[id].rarity >= 4 ? 'rare' : ''}">${sprite(id)}<span class="stars">${stars(byId[id].rarity)}</span><b>${label(id)}</b></div>`).join('')}</div></div>` : ''}
+      <details class="battle-summary"><summary>戦闘の記録</summary>
+        <table><thead><tr><th>マモノ</th><th>与ダメージ</th><th>回復量</th></tr></thead><tbody>${b.result.summary.map((row) => `<tr><td>${memberName(row.id)}</td><td>${n(row.damage)}</td><td>${n(row.healing)}</td></tr>`).join('')}</tbody></table>
+      </details>
+      ${won ? '' : `<p>前衛に防御型を置き、属性相性と装備を見直そう。あと${toReward('evolution')}問正解で進化の結晶が手に入るぞ！</p>`}
+    </section>`;
 }
+
 function startBattle(number, teamId) {
   const team = game.teamById(state, teamId);
   if (!game.canEnter(state, number) || !team?.members.some(Boolean)) return;
@@ -650,84 +676,28 @@ function startBattle(number, teamId) {
     participants: [...team.members],
     returnFloor,
     result,
-    index: 0,
     paused: false,
     done: false,
-    timer: null,
     allies: game.lineup(state, teamId),
     enemies: enemiesFor(floor),
+    links: game.linksFor(team.members),
   };
+  const battle = ui.battle;
   render();
   window.scrollTo(0, 0);
-  scheduleBattle();
-}
-function scheduleBattle() {
-  const b = ui.battle;
-  clearTimeout(b.timer);
-  if (!b.paused && !b.done) b.timer = setTimeout(battleStep, battleDelay(state.speed, b.result));
-}
-function battleStep() {
-  const b = ui.battle;
-  if (b.paused || b.done) return;
-  const event = b.result.events[b.index++];
-  if (!event) {
-    b.rewards = game.rewardsForBattle(state, b.floor, b.result, b.team, Math.random, b.participants);
-    b.done = true;
-    persist();
-    render();
-    return;
-  }
-  const find = (key) => app.querySelector(`[data-unit="${key}"]`);
-  for (const unit of event.state) {
-    const el = find(unit.key);
-    el.querySelector('.hp i').style.width = `${(unit.hp / unit.max) * 100}%`;
-    el.querySelector('.hp-label').textContent = `${unit.hp} / ${unit.max}`;
-    el.querySelector('.statuses').textContent = unit.effects.map((id) => effects[id]).join(' · ');
-    el.classList.toggle('down', !unit.hp);
-  }
-  const actor = find(event.actor),
-    target = find(event.target);
-  const heal = event.kind === 'heal',
-    pop = target.querySelector('.pop');
-  app.querySelector('#battle-action').textContent = event.label + (event.critical ? ' · クリティカル！' : '');
-  app.querySelector('#battle-action').className =
-    'battle-action ' + event.element + (event.kind === 'ultimate' ? ' ultimate' : '');
-  if (state.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const duration = Math.min(390, battleDelay(state.speed, b.result) * 0.92);
-    if (event.actor !== event.target && event.kind !== 'status')
-      actor
-        .querySelector('.sprite')
-        .animate(
-          [
-            { transform: 'translateX(0)' },
-            { transform: `translateX(${event.actor.startsWith('0') ? 18 : -18}px) scale(1.12)` },
-            { transform: 'translateX(0)' },
-          ],
-          { duration },
-        );
-    target
-      .querySelector('.combat-sprite')
-      .animate(
-        [
-          { filter: 'brightness(1)' },
-          { filter: `brightness(1.65) drop-shadow(0 0 12px var(--${event.element}))` },
-          { filter: 'brightness(1)' },
-        ],
-        { duration },
-      );
-    pop.animate(
-      [
-        { opacity: 1, transform: 'translate(-50%,4px)' },
-        { opacity: 1, offset: 0.55 },
-        { opacity: 0, transform: 'translate(-50%,-30px)' },
-      ],
-      { duration, fill: 'both' },
-    );
-  }
-  for (const other of app.querySelectorAll('.pop')) if (other !== pop) other.textContent = '';
-  pop.className = 'pop ' + (heal ? 'heal' : event.critical ? 'critical' : event.element);
-  pop.textContent = event.amount ? (heal ? '+' : '−') + event.amount : '';
-  scheduleBattle();
+  battle.playback = playArena(app, battle, {
+    speed: state.speed,
+    motion: state.motion,
+    shake: state.shake,
+    onFinish() {
+      battle.rewards = game.rewardsForBattle(state, floor, result, teamId, Math.random, battle.participants);
+      battle.done = true;
+      battle.playback = null;
+      persist();
+      render();
+      app.querySelector('main').focus({ preventScroll: true });
+    },
+  });
 }
 function more() {
   return `${heading('その他', '装備、学習履歴、ゲームの設定を開けます。')}
@@ -738,7 +708,8 @@ function more() {
     .join(
       '',
     )}</div><div class="actions">${go('装備の管理', 'inventory')}${go('召喚・交換', 'shop')}</div></section>
-  <section class="panel"><h2>設定</h2><label class="toggle"><input type="checkbox" data-change="motion" ${state.motion ? 'checked' : ''}> 戦闘アニメーション</label>
+  <section class="panel"><h2>設定</h2><label class="toggle"><input type="checkbox" data-change="motion" ${state.motion ? 'checked' : ''}> 戦闘アニメーション（オフで簡易演出）</label>
+  <label class="toggle"><input type="checkbox" data-change="shake" ${state.shake ? 'checked' : ''} ${state.motion ? '' : 'disabled'}> ボス戦の画面振動</label>
   <p>セーブデータはこのブラウザに保存されます。別の端末に移すときはファイルを使ってください。</p>
   <div class="actions">${btn('セーブを書き出す', 'save-export')}${btn('セーブを読み込む', 'save-import')}<input type="file" id="save-file" accept=".json,application/json" hidden>${btn('データをリセット', 'reset', '', 'danger')}</div>
   <p>${go('保護者向け · 学習履歴', 'parent', 'gold')}</p></section></div>`;
@@ -767,6 +738,30 @@ function recruitDialog() {
     m = byId[result.id];
   return `<dialog id="recruit-dialog" class="recruit-dialog"><div class="recruit-art ${m.rarity >= 4 ? 'rare' : ''}">${sprite(result.id)}</div><div class="stars">${stars(m.rarity)}</div><h2>${m.name}</h2><p>${result.joined ? '探検隊に新しい仲間が加入！' : 'マモノの魂を 1 個獲得！'}</p><p>${m.description}</p>${btn('閉じる', 'close-recruit', '', 'gold')}</dialog>`;
 }
+function growthDialog() {
+  const { id, type, before, after } = ui.growthReveal;
+  const monster = byId[id];
+  const evolution = type === 'evolve';
+  const from = game.stats(id, before);
+  const to = game.stats(id, after);
+  const changes = Object.entries(statLabels).filter(([key]) => from[key] !== to[key]);
+  const title = evolution ? '進化した！' : '覚醒した！';
+  return `<dialog class="growth-dialog ${evolution ? 'evolution' : 'awakening'} ${state.motion ? '' : 'simple-effects'}" aria-labelledby="growth-title">
+    <header><p>${evolution ? '修行の力で新たな姿へ' : '修行の力で能力解放'} </p><h2 id="growth-title">${title}</h2></header>
+    <div class="growth-display">
+      <div class="growth-form old-form">${sprite(id, before.evolved)}<b>${before.evolved ? monster.evolutionName : monster.name}</b></div>
+      <span class="growth-arrow" aria-hidden="true">✦</span>
+      <div class="growth-form new-form">${sprite(id, after.evolved)}<b>${memberName(id)}</b></div>
+      <div class="growth-sparks" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => `<i style="--spark-angle:${i * 36}deg;--spark-delay:${i * 32}ms"></i>`).join('')}</div>
+    </div>
+    <div class="growth-skill"><b>${evolution ? '進化スキル' : '覚醒段階'}</b> ${evolution ? `${monster.skill} → ${monster.evolutionSkill}` : `${before.awakened} → ${after.awakened} / 3`}
+      <span>${evolution ? skillHelp[monster.effect] + '・効果量アップ' : '基本能力が上昇'}</span>
+    </div>
+    <dl class="growth-stats">${[['総合戦力', game.power(from), game.power(to)], ...changes.map(([key, name]) => [name, from[key], to[key]])].map(([name, old, next]) => `<div><dt>${name}</dt><dd>${n(old)} → <b>${n(next)}</b> <small>${signed(next - old)}</small></dd></div>`).join('')}</dl>
+    ${btn('確認する', 'close-growth', '', 'upgrade-btn')}
+  </dialog>`;
+}
+
 const views = {
   home,
   adventure,
@@ -791,13 +786,13 @@ function render(restoreFocus = false) {
   app.innerHTML = `<div class="shell"><aside class="sidebar"><button class="brand" data-act="nav" data-value="home"><img src="./assets/mark.svg" alt=""><span>マモノ探検隊<small>天空の魔塔</small></span></button><p class="menu-label">メニュー</p><nav aria-label="メインメニュー">${nav.map(([id, title, glyph]) => `<button data-act="nav" data-value="${id}" class="nav-item ${id === section ? 'current' : ''} ${id === 'training' ? 'nav-training' : ''}" ${id === section ? 'aria-current="page"' : ''}>${icon(glyph)}<span>${title}</span>${id === section ? '<i></i>' : ''}</button>`).join('')}</nav><div class="sidebar-bottom"><div>${icon('bag')} 図鑑 <strong>${Object.keys(state.owned).length} / ${monsters.length}</strong></div><progress value="${Object.keys(state.owned).length}" max="${monsters.length}"></progress></div></aside>
   <div class="workspace"><header class="topbar"><span class="mobile-brand"><img src="./assets/mark.svg" alt="">マモノ探検隊</span><div class="breadcrumb">${icon('home')} <span>探検隊</span> <i>/</i> ${nav.find(([id]) => id === section)?.[1] || ''}</div><div class="wallet"><span class="wallet-gold">${icon('coin')} ${n(state.gold)} <small>G</small></span><span class="wallet-tp">${icon('train')} ${n(state.points)} <small>TP</small></span></div></header>
   <main id="main" tabindex="-1">${notice ? `<div class="notice" role="status">${e(notice)} ${btn('閉じる', 'notice', '', 'text-btn')}</div>` : ''}${ui.view === 'home' ? tutorialDialog() : ''}${views[ui.view]()}</main>
-  <footer>マモノ探検隊 <span>〜天空の魔塔〜</span></footer></div></div>${ui.recruit ? recruitDialog() : ''}`;
-  if (ui.recruit) {
+  <footer>マモノ探検隊 <span>〜天空の魔塔〜</span></footer></div></div>${ui.recruit ? recruitDialog() : ''}${ui.growthReveal ? growthDialog() : ''}`;
+  if (ui.recruit || ui.growthReveal) {
     const dialog = app.querySelector('dialog');
     dialog.showModal();
     dialog.addEventListener('cancel', (event) => {
       event.preventDefault();
-      ui.recruit = null;
+      ui.recruit = ui.growthReveal = null;
       render();
     });
   }
@@ -888,6 +883,7 @@ function newSession() {
   ui.session = null;
   ui.battle = null;
   ui.recruit = null;
+  ui.growthReveal = null;
   ui.tutorial = 0;
   ui.friendScroll = 0;
   ui.gearSelected.clear();
@@ -989,10 +985,18 @@ const handlers = {
   },
   upgrade: (value) => {
     const [id, type] = value.split('|');
+    const before = state.owned[id];
     if (game.upgrade(state, id, type)) {
       persist();
-      notify(memberName(id) + 'を強化しました。');
+      if (type === 'evolve' || type === 'awaken') {
+        ui.growthReveal = { id, type, before, after: state.owned[id] };
+        render();
+      } else notify(memberName(id) + 'を強化しました。');
     }
+  },
+  'close-growth': () => {
+    ui.growthReveal = null;
+    render();
   },
   'auto-gear': (id) => {
     game.autoGear(state, id);
@@ -1080,13 +1084,17 @@ const handlers = {
   speed: (value) => {
     state.speed = Number(value);
     persist();
-    render(true);
-    scheduleBattle();
+    ui.battle.playback.setSpeed(state.speed);
+    for (const button of app.querySelectorAll('[data-act="speed"]')) {
+      const selected = Number(button.dataset.value) === state.speed;
+      button.setAttribute('aria-pressed', selected);
+      button.classList.toggle('selected', selected);
+    }
   },
   pause: () => {
     ui.battle.paused = !ui.battle.paused;
-    render(true);
-    scheduleBattle();
+    ui.battle.playback.setPaused(ui.battle.paused);
+    app.querySelector('[data-act="pause"]').textContent = ui.battle.paused ? '再開' : '一時停止';
   },
   'save-export': () => download('mamono-save.json', exportSave(state), 'application/json'),
   'save-import': () => app.querySelector('#save-file').click(),
@@ -1131,8 +1139,8 @@ app.addEventListener('change', async (event) => {
     render(true);
     return;
   }
-  if (change === 'motion') {
-    state.motion = field.checked;
+  if (change === 'motion' || change === 'shake') {
+    state[change] = field.checked;
     persist();
   } else if (change === 'target') ui.target = value;
   else if (change.startsWith('slot-')) {

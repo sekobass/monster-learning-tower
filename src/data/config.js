@@ -11,6 +11,7 @@ export const config = {
     comboLoot: 0.1,
     bossSupport: 0.04,
   },
+  link: { statMultiplier: 1.14, heal: 0.16, proc: 0.14, crit: 7 },
   training: {
     xp: 25,
     points: 3,

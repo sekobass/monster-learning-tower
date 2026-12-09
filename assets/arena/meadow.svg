@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 450" preserveAspectRatio="xMidYMid slice">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#172f34"/><stop offset=".57" stop-color="#536b58"/><stop offset="1" stop-color="#d3a66c"/></linearGradient>
+<linearGradient id="rock" x2=".4" y2="1"><stop stop-color="#b0ac7a"/><stop offset=".44" stop-color="#68745a"/><stop offset="1" stop-color="#254430"/></linearGradient>
+<radialGradient id="sun"><stop stop-color="#ffeab4"/><stop offset=".3" stop-color="#edc58b" stop-opacity=".8"/><stop offset="1" stop-color="#d0ab79" stop-opacity="0"/></radialGradient>
+<pattern id="grain" width="17" height="13" patternUnits="userSpaceOnUse"><path d="M1 7h1m8-4h1m5 8h1m-12 2h1" stroke="#d9c39c" stroke-opacity=".15"/></pattern>
+</defs>
+<path fill="url(#sky)" d="M0 0h1200v450H0z"/>
+<circle cx="893" cy="123" r="168" fill="url(#sun)"/><circle cx="893" cy="123" r="43" fill="#f5d49b" opacity=".75"/>
+<path fill="#8d9b7a" opacity=".32" d="m0 155 111 15 113-19 109 12 142-29 122 5 88 19 101-13 132 19 124-25 158 19v21H0Z"/>
+<path fill="#6a806f" d="m0 278 145-88 82 32 110-83 55 22 85 86 83-45 65 19 112-96 49 35 75 115 112-86 74-37 70 59 83 29v210H0Z"/>
+<path fill="#96a083" opacity=".6" d="m337 139 55 22 85 86-90-60-43 36-36-17-81 16Zm400-14 49 35 75 115-86-94-21 23-28-21-101 38Zm310 27 70 59-72-39-44 36-28-19Z"/>
+<path fill="url(#rock)" d="m0 343 99-61 94 12 103-32 92 45 112-34 93 4 70-64 87 42 113-18 75 33 104-57 158 14v223H0Z"/>
+<path fill="#3e593d" d="m0 355 213-30 119 4 105 38 122-32 164 6 110-41 105 15 142-62 120 26v171H0Z"/>
+<path fill="#6d7950" d="m0 383 163-23 176 12 108 27 131-28 138 15 179-38 128 5 177-40v137H0Z"/>
+<path fill="#283f2b" d="m0 398 150-18 83 14 153 8 102 26 169-7 133-21 94 0 148-27 168 4v73H0Z"/>
+<path fill="#a59a63" opacity=".5" d="m1119 318-184 36-70 9-73 17 83-8 108-10 183-35Zm-142 54-128 26-112 8 73 4 168-25 100-10Z"/>
+<path d="M0 0h1200v450H0z" fill="url(#grain)"/>
+<g fill="#162e23"><path id="pine" d="m0 0 11-25H5l11-23h-5l11-27 11 27h-5l11 23h-6L44 0H25v12h-6V0Z" transform="translate(1071 344)"/><use href="#pine" transform="translate(-392 29) scale(.86)"/><use href="#pine" transform="translate(-193 87) scale(.74)"/><use href="#pine" transform="translate(-722 117) scale(.64)"/><use href="#pine" transform="translate(-88 -44) scale(1.12)"/><use href="#pine" transform="translate(231 88) scale(.77)"/><use href="#pine" transform="translate(-821 105) scale(.74)"/></g>
+</svg>

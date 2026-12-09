@@ -69,23 +69,24 @@ export function simulateBattle(allies, enemies, { seed = 1, combo = 0, boss = fa
     units = teams.flat();
   const initial = snapshot(units),
     events = [];
-  function act(actor, target, amount, kind, label, critical = false, element = actor.element) {
+  function act(actor, target, amount, kind, label, visual = {}) {
     events.push({
       actor: actor.key,
       target: target.key,
       amount,
       kind,
       label,
-      critical,
-      element,
+      critical: false,
+      element: actor.element,
+      ...visual,
       state: snapshot(units),
     });
   }
-  function hit(actor, target, amount, kind, label, critical) {
+  function hit(actor, target, amount, kind, label, visual) {
     const dealt = Math.min(target.hp, amount);
     target.hp -= dealt;
     actor.damage += dealt;
-    act(actor, target, dealt, kind, label, critical);
+    act(actor, target, dealt, kind, label, visual);
   }
   function applyStatus(target, status, turns, source) {
     target.effects[status] = { turns, source };
@@ -101,7 +102,10 @@ export function simulateBattle(allies, enemies, { seed = 1, combo = 0, boss = fa
       const slept = !!actor.effects.sleep;
       if (actor.effects.burn) {
         const source = actor.effects.burn.source;
-        hit(source, actor, Math.max(1, Math.round(actor.stats.hp * 0.075)), 'status', 'やけど');
+        hit(source, actor, Math.max(1, Math.round(actor.stats.hp * 0.075)), 'status', 'やけど', {
+          element: 'fire',
+          technique: 'burn',
+        });
       }
       if (!actor.hp) continue;
       actor.actions++;
@@ -137,17 +141,21 @@ export function simulateBattle(allies, enemies, { seed = 1, combo = 0, boss = fa
           );
           wounded.hp += healed;
           actor.healing += healed;
-          act(actor, wounded, healed, 'heal', label);
+          act(actor, wounded, healed, 'heal', label, { technique, ultimate });
         } else if (technique === 'guard' || technique === 'haste') {
           for (const friend of friends) applyStatus(friend, technique, ultimate ? 3 : 2, actor);
-          act(actor, actor, 0, 'buff', label);
+          act(actor, actor, 0, 'buff', label, {
+            technique,
+            ultimate,
+            recipients: friends.map((friend) => friend.key),
+          });
         } else {
           const magical = ['magic', 'burn', 'sleep', 'weaken', 'heal'].includes(technique);
           const attack = actor.stats[magical ? 'mag' : 'atk'] * (actor.effects.weaken ? 0.76 : 1);
+          const guarded = Boolean(target.effects.guard);
+          const matchup = affinity(actor.element, target.element);
           const defense =
-            target.stats[magical ? 'res' : 'def'] *
-            (target.effects.guard ? 1.36 : 1) *
-            (target.effects.weaken ? 0.82 : 1);
+            target.stats[magical ? 'res' : 'def'] * (guarded ? 1.36 : 1) * (target.effects.weaken ? 0.82 : 1);
           const critical = random() < actor.stats.crit / 100;
           if (special && effects[technique] && (ultimate || random() < 0.7))
             applyStatus(target, technique, technique === 'sleep' ? 1 : 2, actor);
@@ -158,15 +166,19 @@ export function simulateBattle(allies, enemies, { seed = 1, combo = 0, boss = fa
             damage(
               attack,
               defense,
-              strength *
-                affinity(actor.element, target.element) *
-                (critical ? 1.55 : 1) *
-                positioning *
-                (0.94 + random() * 0.12),
+              strength * matchup * (critical ? 1.55 : 1) * positioning * (0.94 + random() * 0.12),
             ),
             ultimate ? 'ultimate' : 'hit',
             label,
-            critical,
+            {
+              critical,
+              ultimate,
+              technique,
+              matchup,
+              guarded,
+              ranged: magical || technique === 'pierce' || actor.slot >= 3,
+              thunder: special && actor.id === 'tiger',
+            },
           );
         }
       }

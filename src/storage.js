@@ -66,6 +66,7 @@ export function importSave(text) {
     combo.length > config.battle.comboLimit ||
     ![1, 2, 4].includes(state.speed) ||
     !bool(state.motion) ||
+    (Object.hasOwn(state, 'shake') && !bool(state.shake)) ||
     !bool(state.tutorial)
   )
     fail();
@@ -162,7 +163,7 @@ export function importSave(text) {
     milestones.some((id) => !config.training.rewards.some((r) => !r.repeat && r.item === id))
   )
     fail();
-  return state;
+  return { ...state, shake: state.shake ?? true };
 }
 export const exportSave = (state) => JSON.stringify(state, null, 2);
 export function saveGame(state, storage = globalThis.localStorage) {

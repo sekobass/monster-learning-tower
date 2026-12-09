@@ -37,6 +37,7 @@ export function newGame() {
     tutorial: false,
     speed: 1,
     motion: true,
+    shake: true,
   };
 }
 export function seeded(seed) {
@@ -108,10 +109,10 @@ export function lineup(game, teamId = game.active) {
     const member = game.owned[id],
       s = { ...stats(id, member), heal: 1, proc: 0 };
     for (const link of links.filter((l) => l.from === slot || l.to === slot)) {
-      if (link.stat === 'heal') s.heal += 0.16;
-      else if (link.stat === 'proc') s.proc += 0.14;
-      else if (link.stat === 'crit') s.crit += 7;
-      else s[link.stat] = Math.round(s[link.stat] * 1.14);
+      if (link.stat === 'heal') s.heal += config.link.heal;
+      else if (link.stat === 'proc') s.proc += config.link.proc;
+      else if (link.stat === 'crit') s.crit += config.link.crit;
+      else s[link.stat] = Math.round(s[link.stat] * config.link.statMultiplier);
     }
     return [
       { ...byId[id], slot, level: member.level, evolved: member.evolved, skillLevel: member.skill, stats: s },

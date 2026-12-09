@@ -39,3 +39,4 @@ npm run balance
 - [ゲーム仕様](docs/GAME_DESIGN.md)
 - [学習仕様](docs/LEARNING_DESIGN.md)
 - [ゲームバランスと検証結果](docs/GAME_BALANCE.md)
+- [戦闘・育成の演出と検証方法](docs/BATTLE_PRESENTATION.md)
