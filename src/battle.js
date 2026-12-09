@@ -186,10 +186,10 @@ export function simulateBattle(allies, enemies, { seed = 1, combo = 0, boss = fa
     summary: teams[0].map(({ id, damage, healing }) => ({ id, damage, healing })),
   };
 }
-export const battleFor = (game, floor, seed, index = game.active) =>
-  simulateBattle(lineup(game, index), enemiesFor(floor), {
+export const battleFor = (game, floor, seed, teamId = game.active) =>
+  simulateBattle(lineup(game, teamId), enemiesFor(floor), {
     seed,
-    combo: comboFor(game, index),
+    combo: comboFor(game, teamId),
     boss: floor.boss,
   });
 export function battleDelay(speed, result) {

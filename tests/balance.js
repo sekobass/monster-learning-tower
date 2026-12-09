@@ -26,7 +26,7 @@ export function runCampaign(seed, answersPerFloor, maxAnswers) {
     attempts = 0;
   for (const floor of floors) {
     autoTeam(state);
-    const ids = state.teams[0].filter(Boolean);
+    const ids = state.teams[0].members.filter(Boolean);
     for (let i = 0; i < answersPerFloor && question < maxAnswers; i++) {
       const target = ids[(floor.number + i) % ids.length],
         q = questions[question++];
@@ -49,7 +49,7 @@ export function runCampaign(seed, answersPerFloor, maxAnswers) {
         bossAttempts++;
         if (result.won) bossWins++;
       }
-      rewardsForBattle(state, floor, result, 0, random);
+      rewardsForBattle(state, floor, result, state.active, random);
       if (result.won) {
         if (state.items.shard >= 4 && floor.number % 2 === 0) summon(state, random);
         break;
@@ -59,14 +59,14 @@ export function runCampaign(seed, answersPerFloor, maxAnswers) {
       const practice = battleFor(state, previous, Math.floor(random() * 2 ** 32));
       attempts++;
       time += ((practice.events.length + 1) * battleDelay(2, practice)) / 1000 + 6;
-      rewardsForBattle(state, previous, practice, 0, random);
+      rewardsForBattle(state, previous, practice, state.active, random);
       autoTeam(state);
-      for (const id of state.teams[0].filter(Boolean)) autoGear(state, id);
+      for (const id of state.teams[0].members.filter(Boolean)) autoGear(state, id);
     }
   }
   return summary();
   function summary() {
-    const team = state.teams[0].filter(Boolean);
+    const team = state.teams[0].members.filter(Boolean);
     return {
       floor: state.nextFloor - 1,
       battles: attempts,

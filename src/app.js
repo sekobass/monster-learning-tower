@@ -23,8 +23,18 @@ const ui = {
   view: 'home',
   floor: Math.min(state.nextFloor, floors.length),
   target: Object.keys(state.owned)[0],
+  openTeam: null,
+  editTeam: null,
+  renameTeam: null,
+  teamQuery: '',
+  teamFloor: null,
+  teamPosition: null,
+  trainTeam: null,
   member: null,
-  filters: { element: '', rarity: '', role: '', sort: 'power' },
+  filters: { element: '', rarity: '', role: '', sort: 'power', query: '' },
+  dexQuery: '',
+  dexSort: 'number',
+  dexOpen: new Set(),
   gearSlot: '',
   gearSort: 'rarity',
   gearSelected: new Set(),
@@ -89,26 +99,34 @@ function notify(text) {
   notice = text;
   render(true);
 }
-function navigate(view) {
+function navigate(view, { keepFloor = false, keepTraining = false, teamFloor = null } = {}) {
   if (ui.battle && !ui.battle.done) {
     notify('戦闘が終わると移動できます。');
     return;
   }
   if (ui.session?.status === 'question' && view !== 'training') finishTraining(false);
-  if (view === 'adventure') ui.floor = Math.min(state.nextFloor, floors.length);
+  if (view === 'adventure' && !keepFloor) ui.floor = Math.min(state.nextFloor, floors.length);
+  if (view === 'training' && !keepTraining && ui.view !== 'training') {
+    if (ui.trainTeam !== null) ui.session = null;
+    ui.trainTeam = null;
+  }
   if (ui.view === 'friends') ui.friendScroll = window.scrollY;
+  if (ui.view === 'dex') ui.dexScroll = window.scrollY;
+  if (ui.view === 'teams' && view !== 'teams') ui.teamPosition = teamListPosition();
+  if (view === 'teams') ui.teamFloor = teamFloor;
   ui.view = view;
   ui.visit++;
   notice = '';
   render();
-  window.scrollTo(0, view === 'friends' ? ui.friendScroll || 0 : 0);
+  window.scrollTo(0, view === 'friends' ? ui.friendScroll || 0 : view === 'dex' ? ui.dexScroll || 0 : 0);
+  if (view === 'teams' && ui.teamPosition) restoreTeamPosition(ui.teamPosition);
   app.querySelector('main')?.focus({ preventScroll: true });
 }
 function scene() {
   return `<div class="hero">
    <div class="hero-copy"><p class="hero-kicker"><span></span> 天空の冒険へ</p><h1>マモノ探検隊<strong>〜天空の魔塔〜</strong></h1>
    <p class="hero-line">修行するたび、強くなる。<br>キミの知識が、仲間の力になる！</p>
-   <div class="actions">${go(mark('sword', '冒険へ出発'), 'adventure', 'gold')}${go(mark('train', '修行をはじめる'), 'training', 'hero-secondary')}</div></div>
+   <div class="actions">${go(mark('sword', '冒険へ出発'), 'adventure', 'blue')}${go(mark('train', '修行をはじめる'), 'training', 'green')}</div></div>
    <div class="hero-creatures"><div>${sprite('seed')}</div><div>${sprite('flame')}</div><div>${sprite('axolotl')}</div></div>
   </div>`;
 }
@@ -117,7 +135,7 @@ function metric(symbol, name, value, unit, style = '') {
 }
 function home() {
   const f = floors[Math.min(state.nextFloor, floors.length) - 1],
-    id = state.teams[state.active].find(Boolean) || Object.keys(state.owned)[0],
+    id = game.teamById(state)?.members.find(Boolean) || Object.keys(state.owned)[0],
     r = nextReward(),
     goals = training.growthGoals(state, id);
   return `<div class="home-top"><p>冒険の拠点</p><span class="save-dot">自動セーブ</span></div>
@@ -128,11 +146,11 @@ function home() {
    <div class="two-columns home-panels">
     <section class="panel expedition"><div class="panel-head"><span class="section-icon">${icon('tower')}</span><div><h2>次の冒険</h2><p>${f.zone}</p></div><span class="level-tag">${state.nextFloor > floors.length ? '全階制覇' : f.number + 'F'}</span></div>
     <h3>${f.name}</h3><div class="enemy-strip">${f.enemies.map((enemy) => `<div title="${label(enemy)}">${sprite(enemy)}</div>`).join('')}<p>${f.tactic}</p></div>
-    ${go(mark('arrow', '魔塔へ向かう'), 'adventure', 'subtle')}</section>
+    ${go(mark('arrow', '魔塔へ向かう'), 'adventure', 'blue')}</section>
     <section class="panel challenge"><div class="panel-head"><span class="section-icon">${icon('train')}</span><div><h2>修行の記録</h2><p>今日の正解 <strong>${training.correctToday(state)}問</strong></p></div></div>
     <div class="reward-progress"><div class="progress-title"><span>次の報酬 · ${items[r.item]}</span><b>あと ${r.remaining} 問</b></div><progress value="${r.count - r.remaining}" max="${r.count}"></progress></div>
     <div class="speech mini">${sprite(id, state.owned[id].evolved)}<div><b>${memberName(id)}</b><p>${state.owned[id].evolved ? byId[id].line : goals.evolution ? `あと${goals.evolution}問正解すると進化の修行条件を満たせるよ！` : byId[id].line}</p></div></div>
-    ${go(mark('train', '修行へ'), 'training', 'subtle')}</section>
+    ${go(mark('train', '修行へ'), 'training', 'green')}</section>
    </div>
    <p class="field-tip">${icon('target')}${tip('home')}</p>`;
 }
@@ -159,9 +177,7 @@ function tutorialDialog() {
   return `<div class="welcome panel" aria-label="はじめての冒険"><div class="welcome-art">${sprite(['seed', 'flame', 'axolotl'][ui.tutorial])}</div><div><span class="overline">はじめての冒険 ${ui.tutorial + 1} / 3</span><h2>${title}</h2><p class="accent-text">${lead}</p><p>${body}</p><div class="actions">${btn(ui.tutorial === 2 ? '冒険をはじめる' : '次へ', 'tutorial', '', 'gold')}${btn('閉じる', 'close-tutorial', '', 'text-btn')}</div></div></div>`;
 }
 function adventure() {
-  const f = floors[ui.floor - 1],
-    options = state.teams.map((_, i) => [i, `チーム ${i + 1}`]),
-    combo = game.comboFor(state);
+  const f = floors[ui.floor - 1];
   return `${heading('天空の魔塔', '待ち受ける敵を見て、出撃するチームを選ぼう。')}
   <div class="tower-layout"><section class="panel floor-panel"><h2>階層を選ぶ</h2><div class="floors">${floors.map((floor) => `<button data-act="floor" data-value="${floor.number}" class="floor ${floor.number === ui.floor ? 'selected' : ''} ${floor.boss ? 'boss' : ''}" aria-pressed="${floor.number === ui.floor}"><b>${floor.number}F</b><span>${floor.name}</span><small>${floor.number < state.nextFloor ? 'クリア' : floor.number === state.nextFloor ? '挑戦先' : '未到達'}${floor.boss ? ' · ボス' : ''}</small></button>`).join('')}</div></section>
   <section class="panel floor-detail"><div class="zone-banner"><p>${f.zone}</p><h2>${floorTitle(f)}</h2><span>${f.boss ? 'ボスが待ち受ける階層' : '敵の編成を確認'}</span></div>
@@ -173,46 +189,147 @@ function adventure() {
     .join('')}</div>
   <p>${tip(f.boss ? 'boss' : 'before')}</p>${f.requirement ? `<p class="requirement">入場条件 · 修行で ${f.requirement} 問正解 <strong>（${Math.min(f.requirement, state.credits)} / ${f.requirement}）</strong></p>` : ''}
   ${f.number >= state.nextFloor ? `<p>初回報酬 · ${f.recruit ? label(f.recruit) + 'の加入・' : ''}装備・素材</p>` : ''}
-  <div class="toolbar"><label>出撃チーム ${select('team', state.active, options, '出撃チーム')}</label><span>戦力 <strong>${n(game.teamPower(state))}</strong></span></div>
-  <p class="muted">出撃コンボ ${combo} / ${config.battle.comboLimit}${combo ? ` · 攻撃・魔法 +${Math.round(combo * (config.battle.comboAttack + (f.boss ? config.battle.bossSupport : 0)) * 100)}% · 防御 +${Math.round(combo * config.battle.comboDefense * 100)}%` : ''}</p>
-  <div class="actions">${btn(mark('sword', 'オートバトル開始'), 'battle', f.number, 'gold', !game.canEnter(state, f.number) || !game.teamPower(state))}${go('編成を見直す', 'teams')}${go('修行する', 'training')}</div></div></section></div>`;
+  <div class="actions">${btn(mark('sword', '出撃チームを選ぶ'), 'select-sortie', f.number, 'blue', !game.canEnter(state, f.number))}${go('修行する', 'training', 'green')}</div></div></section></div>`;
 }
 function linkCondition(m) {
   const { kind, value } = m.link;
   return kind === 'element' ? attributes[value] + '属性' : kind === 'role' ? roles[value] : label(value);
 }
-function teams() {
-  const team = state.teams[state.active],
-    links = game.linksFor(team);
-  return `${heading('チーム編成', '前衛3枠、後衛3枠。方向と条件が合う仲間を隣に置こう。', btn('自動編成', 'auto-team', '', 'gold'))}
-   <div class="tabs">${Array.from({ length: config.teamLimit }, (_, i) => (i < state.teams.length ? btn(`チーム ${i + 1}`, 'team', i, state.active === i ? 'selected' : 'secondary') : i < game.openTeams(state) ? btn(`＋ チーム ${i + 1}`, 'add-team') : `<span class="locked-tab">${i + 1}隊目 · ${config.teamUnlocks[i]}階で解放</span>`)).join('')}</div>
-   <div class="two-columns team-layout"><section class="panel"><div class="panel-head"><h2>チーム ${state.active + 1}</h2><span class="level-tag">戦力 ${n(game.teamPower(state))}</span></div>
-   ${[0, 1]
-     .map(
-       (row) =>
-         `<div class="formation-label">${row ? '後衛' : '前衛'}</div><div class="formation">${team
-           .slice(row * 3, row * 3 + 3)
-           .map((id, j) => {
-             const i = row * 3 + j,
-               m = byId[id];
-             return `<div class="formation-slot ${links.some((l) => l.from === i || l.to === i) ? 'linked' : ''}">
-    ${id ? `<div class="formation-art">${sprite(id, state.owned[id].evolved)}${badge(m)}</div><b>${memberName(id)}</b><small>${directions[m.link.direction]} ${linkCondition(m)}</small>` : '<div class="formation-art vacant">＋</div><small>空き枠</small>'}
-    ${select('slot-' + i, id || '', [['', '（空き枠）'], ...Object.keys(state.owned).map((key) => [key, memberName(key)])], `${row ? '後衛' : '前衛'} ${j + 1}`)}
-    ${links
-      .filter((l) => l.from === i)
+
+function teamListPosition() {
+  const row = [...app.querySelectorAll('[data-team-row]')].find(
+    (node) => node.getBoundingClientRect().bottom > 0,
+  );
+  return { id: row?.dataset.teamRow, top: row?.getBoundingClientRect().top, y: window.scrollY };
+}
+function restoreTeamPosition(position) {
+  const row = position.id && app.querySelector(`[data-team-row="${position.id}"]`);
+  const y = row ? window.scrollY + row.getBoundingClientRect().top - position.top : position.y;
+  window.scrollTo(0, y);
+}
+function renderTeamChange(id = null) {
+  const row = id && app.querySelector(`[data-team-row="${id}"]`);
+  const position = row ? { id, top: row.getBoundingClientRect().top, y: window.scrollY } : teamListPosition();
+  render(true);
+  restoreTeamPosition(position);
+}
+
+function teamDetails(team, power, floor) {
+  const editing = ui.editTeam === team.id;
+  const links = game.linksFor(team.members);
+  const { stages, unused, required, repeated } = game.comboStatus(state, team.id);
+  const canSortie = Boolean(floor && game.canEnter(state, floor.number) && required);
+  const combo = config.battle;
+  const attack = Math.round(stages * (combo.comboAttack + (floor?.boss ? combo.bossSupport : 0)) * 100);
+  const defense = Math.round(stages * combo.comboDefense * 100);
+  const loot = Math.round(stages * combo.comboLoot * 100);
+  const comboText = stages
+    ? `発動 ${stages}/${combo.comboLimit}段 · 攻撃・魔法 +${attack}%／防御 +${defense}%／ゴールド +${loot}%`
+    : !required
+      ? '空のチームは出撃できません。'
+      : repeated
+        ? '連勝中にこのチームで出撃済みです。'
+        : state.combo.length
+          ? `未出撃の仲間 ${unused}/${required} 体 · 発動条件に達していません。`
+          : '連勝の最初の出撃です。';
+  return `<section id="team-detail-${team.id}" class="team-detail" aria-label="${e(team.name)}の詳細">
+    <div class="team-detail-head">
+      <div><b>総合戦力 ${n(power)}</b>${floor ? `<small>挑戦先 · ${floorTitle(floor)}</small>` : ''}<small>${team.lastSortie ? '最終出撃 ' + e(sortieDate.format(team.lastSortie)) : '出撃記録なし'}</small></div>
+      <div class="actions">
+        ${btn(editing ? '編成変更を完了' : '編成変更', 'edit-team', team.id, editing ? 'upgrade-btn' : 'secondary')}
+        ${btn('自動編成', 'auto-team', team.id)}
+        ${btn(mark('train', '修行へ'), 'team-training', team.id, 'green', !required)}
+        ${btn(mark('sword', floor ? 'このチームで出撃' : '階層を選んで出撃'), floor ? 'battle' : 'team-floor', floor ? floor.number + '|' + team.id : team.id, 'blue', floor ? !canSortie : !required)}
+      </div>
+    </div>
+    <div class="team-detail-layout">
+    <div>${[0, 1]
       .map(
-        (l) => `<span class="link-edge ${l.direction}" aria-hidden="true">${directions[l.direction]}</span>`,
+        (row) => `<div class="formation-label">${row ? '後衛' : '前衛'}</div><div class="formation">
+    ${team.members
+      .slice(row * 3, row * 3 + 3)
+      .map((id, j) => {
+        const i = row * 3 + j;
+        const m = byId[id];
+        return `<div class="formation-slot ${links.some((l) => l.from === i || l.to === i) ? 'linked' : ''}">
+        ${
+          id
+            ? `<div class="formation-art">${sprite(id, state.owned[id].evolved)}${badge(m)}</div>
+          <b>${memberName(id)}</b><small>Lv.${state.owned[id].level} · ${directions[m.link.direction]} ${linkCondition(m)}</small>`
+            : '<div class="formation-art vacant">＋</div><small>空き枠</small>'
+        }
+        ${editing ? select('slot-' + i, id || '', [['', '（空き枠）'], ...Object.keys(state.owned).map((key) => [key, memberName(key)])], `${row ? '後衛' : '前衛'} ${j + 1}`) : ''}
+        ${links
+          .filter((l) => l.from === i)
+          .map(
+            (l) =>
+              `<span class="link-edge ${l.direction}" aria-hidden="true">${directions[l.direction]}</span>`,
+          )
+          .join('')}
+      </div>`;
+      })
+      .join('')}</div>`,
       )
-      .join('')}
-    </div>`;
-           })
-           .join('')}</div>`,
-     )
-     .join('')}</section>
-   <section class="panel"><h2>チームリンク</h2>${links.length ? links.map((l) => `<div class="link-line"><b>${label(team[l.from])} ${directions[l.direction]} ${label(team[l.to])}</b><span>${linkNames[l.stat]} 上昇</span></div>`).join('') : empty('成立したリンクはありません。仲間の矢印方向に、条件に合う仲間を置こう。')}
-    <h2>出撃コンボ</h2><p>異なるチームで勝つと後続チームを支援。直前の連勝に参加していない仲間が半数以上必要です。同じチームの出撃や敗北で連鎖が途切れます。</p>
-    <p class="accent-text">現在のチームで発動するコンボ · ${game.comboFor(state)} / ${config.battle.comboLimit}</p>
-    <div class="actions">${go('冒険へ', 'adventure', 'gold')}${go('仲間を育てる', 'friends')}</div></section></div>`;
+      .join('')}</div>
+    <div class="team-tactics"><h3>チームリンク</h3>
+      ${
+        links.length
+          ? links
+              .map(
+                (l) =>
+                  `<div class="link-line"><b>${label(team.members[l.from])} ${directions[l.direction]} ${label(team.members[l.to])}</b><span>${linkNames[l.stat]} 上昇</span></div>`,
+              )
+              .join('')
+          : '<p>隣の枠に条件が合うマモノを置くと成立します。</p>'
+      }
+      <h3>出撃コンボ</h3><p class="combo-preview">${comboText}</p>
+      <p>別のチームで、直前の連勝に参加していない仲間が半数以上いると発動。ボス戦では攻撃・魔法の補正がさらに上がります。</p>
+    </div></div>
+    ${ui.renameTeam === team.id ? `<form id="rename-team" class="actions" data-team="${team.id}"><label>チーム名称 <input type="text" name="teamName" value="${e(team.name)}" maxlength="${game.teamNameLimit}" required></label><button class="btn blue">保存</button>${btn('キャンセル', 'rename-team-cancel', team.id)}</form>` : ''}
+    <div class="actions team-admin">${btn('名称変更', 'rename-team', team.id)}${btn('複製', 'duplicate-team', team.id, 'secondary', state.teams.length >= config.teamLimit)}${btn('削除', 'delete-team', team.id, 'danger')}</div>
+  </section>`;
+}
+function teamRows(summaries, floor) {
+  if (!summaries.length)
+    return empty(state.teams.length ? '検索条件に合うチームがありません。' : '新規作成でチームを作ろう。');
+  return summaries
+    .map(({ team, power, level }) => {
+      const open = team.id === ui.openTeam;
+      return `<article class="team-row" data-team-row="${team.id}">
+    <button class="team-summary" data-act="toggle-team" data-value="${team.id}" aria-expanded="${open}" aria-controls="team-detail-${team.id}">
+      <span class="team-identity"><span class="team-number">#${team.number}</span><b>${e(team.name)}</b></span>
+      <span class="team-values"><span>平均Lv. <b>${level ? level.toFixed(1) : '—'}</b></span><span>戦力 <b>${n(power)}</b></span></span>
+      <span class="team-roster" aria-label="編成中のマモノ">${team.members
+        .map((id) =>
+          id
+            ? `<span class="team-mini ${byId[id].element}" title="${memberName(id)} Lv.${state.owned[id].level}">${sprite(id, state.owned[id].evolved)}<small>Lv.${state.owned[id].level}</small></span>`
+            : '<span class="team-mini team-mini-empty" aria-label="空き枠">–</span>',
+        )
+        .join('')}</span>
+      <span class="team-chevron" aria-hidden="true"></span>
+    </button>
+    ${open ? teamDetails(team, power, floor) : `<div id="team-detail-${team.id}" hidden></div>`}
+    </article>`;
+    })
+    .join('');
+}
+const sortieDate = new Intl.DateTimeFormat('ja-JP', { dateStyle: 'short', timeStyle: 'short' });
+function teams() {
+  const floor = floors[ui.teamFloor - 1];
+  const summaries = game.listTeams(state, ui.teamQuery);
+  return `${heading(
+    floor ? '出撃チームを選ぶ' : 'チーム一覧',
+    floor ? `挑戦先 · ${floorTitle(floor)}` : '前衛3枠・後衛3枠。仲間が1体いれば出撃できます。',
+    floor ? btn('階層を変更', 'choose-floor') : '',
+  )}
+    <div class="team-tools">
+      <label class="team-search">${icon('target')}<input name="teamQuery" type="search" placeholder="チーム名を検索" aria-label="チーム名を検索" value="${e(ui.teamQuery)}"></label>
+      ${select('team-sort', state.teamSort, Object.entries(game.teamSorts), 'チームの並べ替え')}
+      ${btn('＋ 新規作成', 'add-team', '', 'blue', state.teams.length >= config.teamLimit)}
+      <span class="team-count" aria-live="polite">${summaries.length} / ${state.teams.length} チーム · 上限 ${config.teamLimit}</span>
+    </div>
+    ${floor && !game.canEnter(state, floor.number) ? '<p class="requirement">この階層の入場条件を確認してください。</p>' : ''}
+    <div id="team-list" class="team-list">${teamRows(summaries, floor)}</div>`;
 }
 function upgradeDetail(id) {
   const m = byId[id],
@@ -255,16 +372,22 @@ function upgradeDetail(id) {
       const changes = Object.keys(statLabels)
         .filter((key) => after[key] !== before[key])
         .map((key) => `${statLabels[key]} ${signed(after[key] - before[key])}`);
-      return `<div class="upgrade"><h3>${info.name}</h3><p>${info.detail}</p><small>${`戦力 ${n(game.power(before))} → ${n(game.power(after))}${type === 'skill' ? ' · スキル効果量が上昇' : ''}`}</small>${changes.length ? `<small>${changes.join(' / ')}</small>` : ''}${btn(info.name, 'upgrade', id + '|' + type, info.available ? 'gold' : 'secondary', !info.available)}</div>`;
+      return `<div class="upgrade"><h3>${info.name}</h3><p>${info.detail}</p><small>${`戦力 ${n(game.power(before))} → ${n(game.power(after))}${type === 'skill' ? ' · スキル効果量が上昇' : ''}`}</small>${changes.length ? `<small>${changes.join(' / ')}</small>` : ''}${btn(info.name, 'upgrade', id + '|' + type, info.available ? 'upgrade-btn' : 'secondary', !info.available)}</div>`;
     })
     .join('')}</div>
   <div class="panel-head divided"><h3>装備</h3>${btn('自動最適装備', 'auto-gear', id)}</div><div class="gear-options">${gearSelect}</div>
-  <div class="actions">${btn('この仲間と修行', 'train-member', id, 'gold')}${go('装備を管理', 'inventory')}</div></section>`;
+  <div class="actions">${btn('この仲間と修行', 'train-member', id, 'green')}${go('装備を管理', 'inventory')}</div></section>`;
 }
-function friends() {
+const searchMatches = (name, query) =>
+  name
+    .normalize('NFKC')
+    .toLocaleLowerCase('ja')
+    .includes(query.trim().normalize('NFKC').toLocaleLowerCase('ja'));
+function friendCards() {
   const f = ui.filters;
   const ids = Object.keys(state.owned).filter(
     (id) =>
+      searchMatches(memberName(id), f.query) &&
       (!f.element || byId[id].element === f.element) &&
       (!f.rarity || byId[id].rarity === Number(f.rarity)) &&
       (!f.role || byId[id].role === f.role),
@@ -283,7 +406,7 @@ function friends() {
       m = byId[id],
       member = state.owned[id],
       available = Object.values(game.upgradeList(state, id)).some((option) => option.available);
-    cards += `<button class="creature-card ${ui.member === id ? 'selected' : ''}" data-act="member" data-value="${id}" aria-expanded="${ui.member === id}">${available ? '<span class="upgrade-dot" title="強化できます">↑</span>' : ''}${sprite(id, member.evolved)}<span class="stars">${stars(m.rarity)}</span><strong>${badge(m)} ${memberName(id)}${member.favorite ? ' ★' : ''}</strong><small>Lv.${member.level} · 戦力 ${game.power(game.stats(id, member))}</small></button>`;
+    cards += `<button class="creature-card rarity-${m.rarity} ${ui.member === id ? 'selected' : ''}" data-act="member" data-value="${id}" aria-expanded="${ui.member === id}">${available ? '<span class="upgrade-dot" title="強化できます">↑</span>' : ''}${sprite(id, member.evolved)}<span class="stars">${stars(m.rarity)}</span><strong>${badge(m)} ${memberName(id)}${member.favorite ? ' ★' : ''}</strong><small>Lv.${member.level} · 戦力 ${game.power(game.stats(id, member))}</small></button>`;
     if (
       ui.member &&
       i ===
@@ -294,8 +417,12 @@ function friends() {
     )
       cards += upgradeDetail(ui.member);
   }
+  return cards || empty('条件に合う仲間がいません。');
+}
+function friends() {
+  const f = ui.filters;
   return `${heading('仲間', `探検隊に ${Object.keys(state.owned).length} 体のマモノがいます。`, go('召喚・交換', 'shop', 'gold'))}
-  <div class="toolbar filters">${select('filter-element', f.element, [['', 'すべての属性'], ...Object.entries(attributes)], '属性で絞り込む')}
+  <div class="toolbar filters"><input type="search" name="friendQuery" placeholder="マモノ名を検索" aria-label="仲間の名前を検索" value="${e(f.query)}">${select('filter-element', f.element, [['', 'すべての属性'], ...Object.entries(attributes)], '属性で絞り込む')}
   ${select('filter-rarity', f.rarity, [['', 'すべてのレア度'], ...[1, 2, 3, 4, 5].map((num) => [num, stars(num)])], 'レア度で絞り込む')}
   ${select('filter-role', f.role, [['', 'すべてのタイプ'], ...Object.entries(roles)], 'タイプで絞り込む')}
   ${select(
@@ -309,13 +436,38 @@ function friends() {
     ],
     '並べ替え',
   )}</div>
-  <div class="creatures">${cards || empty('条件に合う仲間がいません。')}</div>`;
+  <div class="creatures">${friendCards()}</div>`;
 }
 function dex() {
   const count = Object.keys(state.owned).length;
   return `${heading('マモノ図鑑', '出会ったマモノの特徴と、次に仲間にする方法。')}
   <section class="panel dex-progress"><strong>${count} / ${monsters.length} 体</strong><progress value="${count}" max="${monsters.length}"></progress><span>達成率 ${Math.round((count / monsters.length) * 100)}%</span></section>
-  <div class="dex-grid">${monsters.map((m) => `<details class="panel dex-card"><summary>${sprite(m.id, state.owned[m.id]?.evolved)}<span><b>${m.name}</b><small>${state.owned[m.id] ? '加入済み' : '未加入'} · ${stars(m.rarity)}</small></span></summary><div class="dex-body"><p>${badge(m)} ${roles[m.role]} · 成長しやすい能力 ${statLabels[m.growth]}</p><p>${m.description}</p><p>固有スキル · ${m.skill}（${skillHelp[m.effect]}）</p><p>リンク ${directions[m.link.direction]} ${linkCondition(m)} · ${linkNames[m.link.stat]}</p><p>獲得 · ${m.rarity === 5 ? `${m.floor}階ボスの初回報酬／レアモンスター交換券` : `${m.floor}階付近で召喚・交換の候補に登場。敵として出る階層では勝利時に加入することも。`}</p><p>進化 · ${m.evolutionName}（Lv.${config.costs.evolve.level}・${config.costs.evolve.points} TP・進化の結晶）<br>進化後スキル · ${m.evolutionSkill}</p></div></details>`).join('')}</div>`;
+  <div class="toolbar filters"><input type="search" name="dexQuery" placeholder="マモノ名を検索" aria-label="図鑑の名前を検索" value="${e(ui.dexQuery)}">
+  ${select(
+    'dex-sort',
+    ui.dexSort,
+    [
+      ['number', '図鑑順'],
+      ['rarity', 'レア度順'],
+      ['level', 'レベル順'],
+    ],
+    '図鑑の並べ替え',
+  )}</div>
+  <div class="dex-grid">${dexCards()}</div>`;
+}
+function dexCards() {
+  const entries = monsters.filter((m) => searchMatches(m.name, ui.dexQuery));
+  if (ui.dexSort === 'rarity') entries.sort((a, b) => b.rarity - a.rarity);
+  if (ui.dexSort === 'level')
+    entries.sort((a, b) => (state.owned[b.id]?.level ?? 0) - (state.owned[a.id]?.level ?? 0));
+  return (
+    entries
+      .map(
+        (m) =>
+          `<details class="panel dex-card rarity-${m.rarity}" data-dex="${m.id}" ${ui.dexOpen.has(m.id) ? 'open' : ''}><summary>${sprite(m.id, state.owned[m.id]?.evolved)}<span><b>${badge(m)} ${m.name}</b><small><span class="stars">${stars(m.rarity)}</span> ${state.owned[m.id] ? 'Lv.' + state.owned[m.id].level : '未加入'}${state.owned[m.id] && Object.values(game.upgradeList(state, m.id)).some((option) => option.available) ? ' · 強化可' : ''}</small></span></summary><div class="dex-body"><p>${badge(m)} ${roles[m.role]} · 成長しやすい能力 ${statLabels[m.growth]}</p><p>${m.description}</p><p>固有スキル · ${m.skill}（${skillHelp[m.effect]}）</p><p>リンク ${directions[m.link.direction]} ${linkCondition(m)} · ${linkNames[m.link.stat]}</p><p>獲得 · ${m.rarity === 5 ? `${m.floor}階ボスの初回報酬／レアモンスター交換券` : `${m.floor}階付近で召喚・交換の候補に登場。敵として出る階層では勝利時に加入することも。`}</p><p>進化 · ${m.evolutionName}（Lv.${config.costs.evolve.level}・${config.costs.evolve.points} TP・進化の結晶）<br>進化後スキル · ${m.evolutionSkill}</p></div></details>`,
+      )
+      .join('') || empty('条件に合うマモノがいません。')
+  );
 }
 function shop() {
   return `${heading('召喚・交換', '集めたかけらや修行ポイントで、新しい仲間と装備を迎えよう。', go('仲間へ', 'friends'))}
@@ -363,13 +515,18 @@ function inventory() {
 }
 function trainingView() {
   const session = ui.session;
+  const team = game.teamById(state, ui.trainTeam);
+  const returnButton = team ? btn('チーム一覧へ戻る', 'return-team-training', '', 'blue') : '';
   if (!session)
-    return `${heading('修行の広間', '1問ずつ考えて、選んだ仲間に力を届けよう。')}
+    return `${heading('修行の広間', team ? e(team.name) + 'の仲間を育てよう。' : '1問ずつ考えて、選んだ仲間に力を届けよう。', returnButton)}
   <div class="two-columns training-layout"><section class="panel">
   <h2>修行する仲間</h2><div class="training-partner">${sprite(ui.target, state.owned[ui.target].evolved)}<div>${select(
     'target',
     ui.target,
-    Object.keys(state.owned).map((id) => [id, memberName(id)]),
+    (team?.members.filter(Boolean) ?? Object.keys(state.owned)).map((id) => [
+      id,
+      memberName(id) + ' Lv.' + state.owned[id].level,
+    ]),
     '修行対象の仲間',
   )}<p>「${byId[ui.target].line}」</p></div></div>
   <h2>修行を選ぶ</h2><div class="modes">${Object.entries(modes)
@@ -378,7 +535,7 @@ function trainingView() {
         mark(id === 'review' ? 'target' : id === 'reading' ? 'book' : 'train', title),
         'start-training',
         id,
-        id === 'mixed' ? 'gold' : 'secondary',
+        id === 'mixed' ? 'green' : 'secondary',
       ),
     )
     .join('')}</div></section>
@@ -408,29 +565,30 @@ function trainingView() {
     <div class="stats delta">${Object.entries(labels)
       .map(([key, name]) => `<div><span>${name}</span><b>${n(before[key])} → ${n(now[key])}</b></div>`)
       .join('')}</div>
+    ${session.team ? `<p class="team-training-delta"><b>${e(session.team.name)}の総合戦力</b> <strong>${n(session.team.before)} → ${n(session.team.after)}（${signed(session.team.after - session.team.before)}）</strong></p>` : ''}
     ${session.materials.length ? `<p>獲得素材 · ${session.materials.map((id) => items[id]).join('、')}</p>` : ''}
     <p>次の報酬まであと ${session.remaining} 問。進化の修行条件まで ${growth.evolution} 問、覚醒まで ${growth.awakening} 問。</p>
-    <div class="actions">${btn('続けて修行を選ぶ', 'clear-session', '', 'gold')}${go('仲間を育てる', 'friends')}${go('冒険へ', 'adventure')}</div></section>`;
+    <div class="actions">${returnButton}${btn('続けて修行を選ぶ', 'clear-session', '', 'green')}${go('仲間を育てる', 'friends')}${go('冒険へ', 'adventure')}</div></section>`;
   }
   const q = session.question,
     feedback = session.feedback,
     hints = q.passage ? 2 : 1;
   const correctIndex = session.options?.indexOf(q.answer);
   return `${heading(modes[session.mode][0], `${memberName(session.target)}と修行中 · 正解 ${session.correct}問`, btn('修行を終える', 'finish-training', '', 'secondary'))}
-  <section class="panel question"><div class="question-meta"><span>${subjects[q.subject]} · ${e(q.unit)}</span><span>難易度 ${q.level} / 5</span></div>
+  <section class="panel question"><div class="question-meta"><span>${subjects[q.subject]} · ${e(q.unit)}</span><span class="question-companion">${sprite(session.target, state.owned[session.target].evolved)} 難易度 ${q.level} / 5</span></div>
   ${q.passage ? `<div class="passage"><h2>${e(q.title)}</h2><p>${e(q.passage)}</p></div>` : ''}
   <h2>${e(q.text)}</h2>
   ${
     session.options
       ? `<div class="answer-list">${session.options.map((option, i) => `<button data-act="answer" data-value="${i}" class="answer ${feedback && i === correctIndex ? 'right' : ''} ${feedback && i === session.selected && i !== correctIndex ? 'wrong' : ''}" ${feedback ? 'disabled' : ''}><span>${'ABCD'[i]}</span>${e(option)}</button>`).join('')}</div>`
-      : `<form id="number-answer" class="actions"><label>答え <input type="text" name="number" inputmode="decimal" maxlength="24" required ${feedback ? 'disabled' : ''} value="${e(session.selected)}"></label><button class="btn gold" ${feedback ? 'disabled' : ''}>答える</button></form>`
+      : `<form id="number-answer" class="actions"><label>答え <input type="text" name="number" inputmode="decimal" maxlength="24" required ${feedback ? 'disabled' : ''} value="${e(session.selected)}"></label><button class="btn green" ${feedback ? 'disabled' : ''}>答える</button></form>`
   }
   ${session.hints ? `<div class="hint-box"><b>ヒント ${session.hints}</b><p>${e(q.hint)}${session.hints > 1 ? `。この一文に注目しよう。<br><mark>${e(q.evidence)}</mark>` : ''}</p></div>` : ''}
   ${
     feedback
-      ? `<div class="feedback ${feedback.correct ? 'success' : 'retry'}" role="status"><h3>${feedback.correct ? '正解！' : '答え合わせ'}</h3><p>${e(q.explanation)}</p><p>${feedback.rewarded ? tip('correct', session.count) + ' +' + config.training.points + ' TP' : feedback.correct ? '解き直しの正解を記録しました。' : tip('incorrect', session.count)}</p>
+      ? `<div class="feedback ${feedback.correct ? 'success' : 'retry'}" role="status"><h3>${feedback.correct ? '正解！' : '答え合わせ'}</h3><p>${e(q.explanation)}</p><p>${feedback.rewarded ? tip('correct', session.count) + ' +' + config.training.points + ' TP ／ 経験値 ' + session.feedback.xpText : feedback.correct ? '解き直しの正解を記録しました。' : tip('incorrect', session.count)}</p>
    ${feedback.materials.length ? `<p>報酬 · ${feedback.materials.map((id) => items[id]).join('、')}</p>` : ''}
-   <div class="actions">${btn('次の問題', 'next-question', '', 'gold')}${!feedback.correct ? btn('この問題をもう一度', 'retry-question') : ''}</div></div>`
+   <div class="actions">${btn('次の問題', 'next-question', '', 'green')}${!feedback.correct ? btn('この問題をもう一度', 'retry-question') : ''}</div></div>`
       : btn(session.hints ? '次のヒント' : 'ヒントを見る', 'hint', '', 'secondary', session.hints >= hints)
   }
   </section>`;
@@ -440,8 +598,9 @@ function battleView() {
     f = b.floor;
   if (b.done) {
     const r = b.rewards;
-    return `${heading(b.result.won ? '勝利！' : '敗北', floorTitle(f))}
+    return `${heading(b.result.won ? '勝利！' : '敗北', floorTitle(f) + ' · ' + e(b.teamName))}
     <section class="panel result-panel ${b.result.won ? 'victory' : 'defeat'}"><div class="result-banner"><span>${icon(b.result.won ? 'train' : 'sword')}</span><h2>${b.result.won ? '魔塔の戦いに勝利！' : '作戦を練り直そう'}</h2><p>${b.result.won ? tip('tips') : tip('defeat')}</p></div>
+    <div class="actions">${btn('別チームで出撃', 'select-sortie', f.number, 'blue')}${btn('同じチームで再出撃', 'battle', f.number + '|' + b.team, 'blue')}${btn('チーム一覧へ戻る', 'return-team-battle')}${b.result.won ? go('魔塔へ戻る', 'adventure') : btn('修行で強くなる', 'team-training', b.team, 'green')}${go('仲間を育てる', 'friends')}</div>
     <div class="result-loot"><div><span>経験値</span><b>+${r.xp}</b></div><div><span>ゴールド</span><b>+${r.gold} G</b></div><div><span>装備</span><b>${r.gear ? gearById[r.gear].name : '—'}</b></div><div><span>素材</span><b>${
       Object.entries(r.materials)
         .map(([id, count]) => reward(id, count))
@@ -451,11 +610,11 @@ function battleView() {
     ${r.levels.length ? `<p class="accent-text">レベルアップ · ${r.levels.map((id) => memberName(id) + ' Lv.' + state.owned[id].level).join('、')}</p>` : ''}
     <table><thead><tr><th>マモノ</th><th>与ダメージ</th><th>回復量</th></tr></thead><tbody>${b.result.summary.map((row) => `<tr><td>${memberName(row.id)}</td><td>${n(row.damage)}</td><td>${n(row.healing)}</td></tr>`).join('')}</tbody></table>
     <p>${b.result.won ? '装備や新しい仲間を編成して、次の階へ進もう。' : `前衛に防御型を置き、属性相性と装備を見直そう。あと${toReward('evolution')}問正解で進化の結晶が手に入るぞ！`}</p>
-    <div class="actions">${go(b.result.won ? '魔塔へ戻る' : '修行で強くなる', b.result.won ? 'adventure' : 'training', 'gold')}${go('編成を見直す', 'teams')}${go('仲間を育てる', 'friends')}${btn('同じ階に再挑戦', 'battle', f.number)}</div></section>`;
+</section>`;
   }
   const current = b.index > 0 ? b.result.events[b.index - 1].state : b.result.initial;
   function arenaSide(units, side) {
-    return `<div class="army ${side ? 'enemy' : 'ally'}"><h3>${side ? '魔塔の敵' : `チーム ${b.team + 1}`}</h3><div class="army-grid">${[
+    return `<div class="army ${side ? 'enemy' : 'ally'}"><h3>${side ? '魔塔の敵' : e(b.teamName)}</h3><div class="army-grid">${[
       0, 1, 2, 3, 4, 5,
     ]
       .map((slot) => {
@@ -463,32 +622,39 @@ function battleView() {
         if (!u) return '<div class="battle-empty"></div>';
         const key = side + '-' + slot,
           s = current.find((unit) => unit.key === key);
-        return `<div class="combatant ${s.hp ? '' : 'down'}" data-unit="${key}"><div class="combat-sprite">${sprite(u.id, u.evolved)}<span class="pop"></span></div><strong>${u.evolved ? u.evolutionName : u.name}</strong><div class="hp"><i style="width:${(100 * s.hp) / s.max}%"></i></div><small class="hp-label">${s.hp} / ${s.max}</small><span class="statuses">${s.effects.map((id) => effects[id]).join(' · ')}</span></div>`;
+        return `<div class="combatant ${s.hp ? '' : 'down'}" data-unit="${key}"><div class="combat-sprite">${sprite(u.id, u.evolved)}<span class="pop"></span></div><strong>${u.evolved ? u.evolutionName : u.name}</strong><div class="hp"><i style="width:${(100 * s.hp) / s.max}%"></i></div><small class="combat-level">Lv.${u.level}</small><small class="hp-label">${s.hp} / ${s.max}</small><span class="statuses">${s.effects.map((id) => effects[id]).join(' · ')}</span></div>`;
       })
       .join('')}</div></div>`;
   }
-  return `${heading(floorTitle(f), `オートバトル · 出撃コンボ ${b.result.combo}`)}
-   <div class="panel arena ${state.motion ? '' : 'no-motion'}"><div class="arena-side">${arenaSide(b.allies, 0)}<div class="vs" aria-hidden="true">VS</div>${arenaSide(b.enemies, 1)}</div><div id="battle-action" class="battle-action" aria-live="off">戦闘開始</div></div>
-   <div class="toolbar battle-controls"><span>戦闘速度</span>${[1, 2, 4].map((speed) => btn(speed + '倍', 'speed', speed, state.speed === speed ? 'selected' : 'secondary')).join('')}${btn(b.paused ? '再開' : '一時停止', 'pause', '', 'gold')}</div>`;
+  return `<div class="battle-play">${heading(floorTitle(f), `オートバトル · 出撃コンボ ${b.result.combo}`)}
+   <div class="toolbar battle-controls"><span>戦闘速度</span>${[1, 2, 4].map((speed) => btn(speed + '倍', 'speed', speed, state.speed === speed ? 'selected' : 'secondary')).join('')}${btn(b.paused ? '再開' : '一時停止', 'pause', '', 'blue')}</div>
+   <div class="panel arena ${state.motion ? '' : 'no-motion'}"><div class="arena-side">${arenaSide(b.allies, 0)}<div class="vs" aria-hidden="true">VS</div>${arenaSide(b.enemies, 1)}</div><div id="battle-action" class="battle-action" aria-live="off">戦闘開始</div></div></div>`;
 }
-function startBattle(number) {
-  if (!game.canEnter(state, number) || !game.teamPower(state)) return;
-  const floor = floors[number - 1],
-    team = state.active,
-    seed = crypto.getRandomValues(new Uint32Array(1))[0],
-    result = battleFor(state, floor, seed, team);
+function startBattle(number, teamId) {
+  const team = game.teamById(state, teamId);
+  if (!game.canEnter(state, number) || !team?.members.some(Boolean)) return;
+  const floor = floors[number - 1];
+  const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+  const result = battleFor(state, floor, seed, teamId);
+  if (ui.view === 'teams') ui.teamPosition = teamListPosition();
+  const returnFloor = ui.view === 'battle' ? ui.battle.returnFloor : ui.teamFloor;
+  team.lastSortie = Date.now();
+  state.active = teamId;
+  persist();
   ui.floor = number;
   ui.view = 'battle';
-  notice = '';
   ui.battle = {
     floor,
-    team,
+    team: teamId,
+    teamName: team.name,
+    participants: [...team.members],
+    returnFloor,
     result,
     index: 0,
     paused: false,
     done: false,
     timer: null,
-    allies: game.lineup(state, team),
+    allies: game.lineup(state, teamId),
     enemies: enemiesFor(floor),
   };
   render();
@@ -505,7 +671,7 @@ function battleStep() {
   if (b.paused || b.done) return;
   const event = b.result.events[b.index++];
   if (!event) {
-    b.rewards = game.rewardsForBattle(state, b.floor, b.result, b.team);
+    b.rewards = game.rewardsForBattle(state, b.floor, b.result, b.team, Math.random, b.participants);
     b.done = true;
     persist();
     render();
@@ -661,12 +827,14 @@ function answer(value, selected) {
   const s = ui.session;
   if (!s || s.status !== 'question' || s.feedback) return;
   s.selected = selected;
+  const levelBefore = state.owned[s.target].level;
   s.feedback = training.recordAnswer(state, s.question, value, {
     target: s.target,
     hints: s.hints,
     seconds: (performance.now() - s.started) / 1000,
     immediate: s.immediate,
   });
+  s.feedback.xpText = levelBefore < config.maxLevel ? '+' + config.training.xp : '上限';
   s.count++;
   s.correct += Number(s.feedback.correct);
   s.earned += Number(s.feedback.rewarded);
@@ -679,6 +847,7 @@ function finishTraining(show = true) {
   const session = ui.session;
   if (!session || session.status === 'end') return;
   session.after = training.trainingSnapshot(state, session.target);
+  if (session.team) session.team.after = game.teamPower(state, session.team.id);
   session.growth = training.growthGoals(state, session.target);
   session.remaining = nextReward().remaining;
   session.status = 'end';
@@ -693,7 +862,26 @@ function download(name, text, type) {
   node.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+function createTeam(source = null) {
+  const team = game.addTeam(state, source);
+  if (!team) return;
+  ui.teamQuery = '';
+  ui.openTeam = team.id;
+  ui.editTeam = source === null ? team.id : null;
+  ui.renameTeam = null;
+  persist();
+  render();
+  const row = app.querySelector(`[data-team-row="${team.id}"]`);
+  row.querySelector('.team-summary').focus({ preventScroll: true });
+  row.querySelector('.team-summary').scrollIntoView({ block: 'nearest' });
+}
 function newSession() {
+  ui.openTeam = ui.editTeam = ui.renameTeam = ui.teamPosition = ui.teamFloor = ui.trainTeam = null;
+  ui.teamQuery = ui.dexQuery = '';
+  ui.filters.query = '';
+  ui.dexSort = 'number';
+  ui.dexScroll = 0;
+  ui.dexOpen.clear();
   ui.floor = Math.min(state.nextFloor, floors.length);
   ui.target = Object.keys(state.owned)[0];
   ui.member = null;
@@ -731,25 +919,68 @@ const handlers = {
     persist();
     render();
   },
-  team: (value) => {
-    state.active = Number(value);
+  'toggle-team': (value) => {
+    const id = Number(value);
+    ui.openTeam = ui.openTeam === id ? null : id;
+    ui.editTeam = null;
+    ui.renameTeam = null;
+    renderTeamChange(id);
+  },
+  'add-team': () => createTeam(),
+  'duplicate-team': (value) => createTeam(Number(value)),
+  'delete-team': (value) => {
+    const id = Number(value);
+    const team = game.teamById(state, id);
+    if (!team || !confirm(`「${team.name}」を削除しますか？ 所属するマモノは引き続き仲間に残ります。`))
+      return;
+    game.deleteTeam(state, id);
+    ui.openTeam = ui.editTeam = ui.renameTeam = null;
     persist();
-    render(true);
+    renderTeamChange();
   },
-  'add-team': () => {
-    if (game.addTeam(state)) {
-      persist();
-      render();
-    }
+  'rename-team': (value) => {
+    const id = Number(value);
+    ui.renameTeam = id;
+    renderTeamChange(id);
+    const name = app.querySelector('#rename-team input');
+    name.focus({ preventScroll: true });
+    name.select();
+    name.scrollIntoView({ block: 'nearest' });
   },
-  'auto-team': () => {
-    game.autoTeam(state);
+  'rename-team-cancel': (value) => {
+    ui.renameTeam = null;
+    renderTeamChange(Number(value));
+  },
+  'edit-team': (value) => {
+    const id = Number(value);
+    ui.editTeam = ui.editTeam === id ? null : id;
+    renderTeamChange(id);
+  },
+  'auto-team': (value) => {
+    const id = Number(value);
+    game.autoTeam(state, id);
     persist();
-    notify('チームを自動編成しました。');
+    renderTeamChange(id);
   },
+  'team-floor': () => navigate('adventure', { keepFloor: true }),
+  'choose-floor': () => navigate('adventure', { keepFloor: true }),
+  'select-sortie': (value) => navigate('teams', { teamFloor: Number(value) }),
+  'return-team-battle': () => navigate('teams', { teamFloor: ui.battle.returnFloor }),
+  'team-training': (value) => {
+    const team = game.teamById(state, Number(value));
+    const target = team?.members.find(Boolean);
+    if (!target) return;
+    ui.trainTeam = team.id;
+    ui.trainingReturnFloor = ui.view === 'battle' ? ui.battle.returnFloor : ui.teamFloor;
+    ui.target = target;
+    ui.session = null;
+    navigate('training', { keepTraining: true });
+  },
+  'return-team-training': () => navigate('teams', { teamFloor: ui.trainingReturnFloor }),
   member: (id) => {
     ui.member = ui.member === id ? null : id;
     render(true);
+    if (ui.member) app.querySelector('.member-detail h2')?.scrollIntoView({ block: 'nearest' });
   },
   favorite: (id) => {
     state.owned[id].favorite = !state.owned[id].favorite;
@@ -769,6 +1000,7 @@ const handlers = {
     notify('役割に合った装備を選びました。');
   },
   'train-member': (id) => {
+    ui.trainTeam = null;
     ui.target = id;
     ui.session = null;
     navigate('training');
@@ -816,7 +1048,9 @@ const handlers = {
     }
   },
   'start-training': (mode) => {
+    const team = game.teamById(state, ui.trainTeam);
     ui.session = {
+      team: team ? { id: team.id, name: team.name, before: game.teamPower(state, team.id) } : null,
       mode,
       target: ui.target,
       status: 'question',
@@ -842,7 +1076,7 @@ const handlers = {
   'next-question': () => nextQuestion(),
   'retry-question': () => nextQuestion(true),
   'finish-training': () => finishTraining(),
-  battle: (value) => startBattle(Number(value)),
+  battle: (value) => startBattle(...value.split('|').map(Number)),
   speed: (value) => {
     state.speed = Number(value);
     persist();
@@ -891,21 +1125,29 @@ app.addEventListener('change', async (event) => {
     return;
   }
   if (!change) return;
-  if (change === 'team') return handlers.team(value);
+  if (change === 'team-sort') {
+    state.teamSort = value;
+    persist();
+    render(true);
+    return;
+  }
   if (change === 'motion') {
     state.motion = field.checked;
     persist();
   } else if (change === 'target') ui.target = value;
   else if (change.startsWith('slot-')) {
-    game.setSlot(state, Number(change.slice(5)), value);
+    game.setSlot(state, Number(change.slice(5)), value, ui.openTeam);
     persist();
+    renderTeamChange(ui.openTeam);
+    return;
   } else if (change.startsWith('equip-')) {
     game.equip(state, ui.member, change.slice(6), value);
     persist();
   } else if (change.startsWith('filter-')) {
     ui.filters[change.slice(7)] = value;
     ui.member = null;
-  } else if (change === 'gear-slot') ui.gearSlot = value;
+  } else if (change === 'dex-sort') ui.dexSort = value;
+  else if (change === 'gear-slot') ui.gearSlot = value;
   else if (change === 'gear-sort') ui.gearSort = value;
   else if (change === 'gear-check') {
     if (field.checked) ui.gearSelected.add(value);
@@ -913,7 +1155,50 @@ app.addEventListener('change', async (event) => {
   }
   render(true);
 });
+function updateSearch(event) {
+  if (event.isComposing) return;
+  const { name, value } = event.target;
+  if (name === 'teamQuery') {
+    ui.teamQuery = value;
+    const summaries = game.listTeams(state, ui.teamQuery);
+    app.querySelector('#team-list').innerHTML = teamRows(summaries, floors[ui.teamFloor - 1]);
+    app.querySelector('.team-count').textContent =
+      `${summaries.length} / ${state.teams.length} チーム · 上限 ${config.teamLimit}`;
+  } else if (name === 'friendQuery') {
+    ui.filters.query = value;
+    ui.member = null;
+    app.querySelector('.creatures').innerHTML = friendCards();
+  } else if (name === 'dexQuery') {
+    ui.dexQuery = value;
+    app.querySelector('.dex-grid').innerHTML = dexCards();
+  }
+}
+app.addEventListener('input', updateSearch);
+app.addEventListener('compositionend', updateSearch);
+app.addEventListener(
+  'toggle',
+  (event) => {
+    const id = event.target.dataset.dex;
+    if (!id) return;
+    if (event.target.open) ui.dexOpen.add(id);
+    else ui.dexOpen.delete(id);
+  },
+  true,
+);
 app.addEventListener('submit', (event) => {
+  if (event.target.id === 'rename-team') {
+    event.preventDefault();
+    const id = Number(event.target.dataset.team);
+    const input = event.target.elements.teamName;
+    if (!game.renameTeam(state, id, input.value)) {
+      input.value = '';
+      input.reportValidity();
+      return;
+    }
+    ui.renameTeam = null;
+    persist();
+    renderTeamChange(id);
+  }
   if (event.target.id === 'number-answer') {
     event.preventDefault();
     const value = new FormData(event.target).get('number');

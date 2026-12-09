@@ -1,8 +1,7 @@
 export const config = {
-  saveVersion: 1,
-  teamLimit: 5,
+  saveVersion: 2,
+  teamLimit: 50,
   maxLevel: 35,
-  teamUnlocks: [0, 3, 7, 12, 17],
   battle: {
     step: 420,
     rounds: 16,
