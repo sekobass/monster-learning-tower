@@ -3,7 +3,7 @@ import { byId } from './data/monsters.js';
 import { gearById } from './data/gear.js';
 import { floors } from './data/tower.js';
 import { questionsById } from './data/questions.js';
-import { newGame, openTeams, saveKey, nextXp } from './game.js';
+import { newGame, newTeam, teamSorts, teamNameLimit, saveKey, nextXp } from './game.js';
 
 const record = (value) => value && typeof value === 'object' && !Array.isArray(value);
 const integer = (value, min = 0, max = Number.MAX_SAFE_INTEGER) =>
@@ -11,7 +11,28 @@ const integer = (value, min = 0, max = Number.MAX_SAFE_INTEGER) =>
 const dateString = (value) => typeof value === 'string' && !Number.isNaN(Date.parse(value));
 const dayFormat = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
 const bool = (value) => typeof value === 'boolean';
-const versions = {}; // Add a function from an older version to the next one when the schema changes.
+const versions = {
+  1(state, fail) {
+    if (
+      !Array.isArray(state.teams) ||
+      !integer(state.teams.length, 1, 5) ||
+      !integer(state.active, 0, state.teams.length - 1) ||
+      state.teams.some((members) => !Array.isArray(members) || members.length !== 6) ||
+      !Array.isArray(state.combo) ||
+      state.combo.some((entry) => !record(entry) || !integer(entry.team, 0, state.teams.length - 1))
+    )
+      fail();
+    return {
+      ...state,
+      version: 2,
+      teams: state.teams.map((members, index) => newTeam(index + 1, index + 1, members)),
+      active: state.active + 1,
+      nextTeamId: state.teams.length + 1,
+      teamSort: 'number',
+      combo: state.combo.map((entry) => ({ ...entry, team: entry.team + 1 })),
+    };
+  },
+};
 
 export function importSave(text) {
   let state = JSON.parse(text);
@@ -22,7 +43,7 @@ export function importSave(text) {
     throw new Error('このバージョンのセーブには対応していません。');
   while (state.version < config.saveVersion) {
     if (!versions[state.version]) throw new Error('このセーブを変換できません。');
-    state = versions[state.version](state);
+    state = versions[state.version](state, fail);
   }
   const { owned, gear, teams, history, claim, milestones, combo } = state;
   if (
@@ -34,8 +55,10 @@ export function importSave(text) {
     !Object.keys(items).every((key) => integer(state.items[key])) ||
     !record(gear) ||
     !Array.isArray(teams) ||
-    !integer(teams.length, 1, openTeams(state)) ||
-    !integer(state.active, 0, teams.length - 1) ||
+    !integer(teams.length, 0, config.teamLimit) ||
+    !integer(state.nextTeamId, 1) ||
+    !Object.hasOwn(teamSorts, state.teamSort) ||
+    (teams.length ? !teams.some((team) => team?.id === state.active) : state.active !== null) ||
     !Array.isArray(history) ||
     !record(claim) ||
     !Array.isArray(milestones) ||
@@ -78,13 +101,26 @@ export function importSave(text) {
     );
   }
   if (
-    teams.some((team) => team?.length !== 6 || !members(team)) ||
+    teams.some(
+      (team) =>
+        !record(team) ||
+        !integer(team.id, 1, state.nextTeamId - 1) ||
+        !integer(team.number, 1, config.teamLimit) ||
+        typeof team.name !== 'string' ||
+        !team.name.trim() ||
+        team.name.length > teamNameLimit ||
+        !members(team.members) ||
+        team.members.length !== 6 ||
+        (team.lastSortie !== null && !integer(team.lastSortie, 1, 8.64e15)),
+    ) ||
+    new Set(teams.map((team) => team.id)).size !== teams.length ||
+    new Set(teams.map((team) => team.number)).size !== teams.length ||
     combo.some(
       (entry) =>
         !record(entry) ||
-        !integer(entry.team, 0, teams.length - 1) ||
+        !integer(entry.team, 1, state.nextTeamId - 1) ||
         !members(entry.members) ||
-        !entry.members.length ||
+        !integer(entry.members.length, 1, 6) ||
         entry.members.includes(null),
     )
   )

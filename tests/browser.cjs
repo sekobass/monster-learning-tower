@@ -37,7 +37,9 @@ async function run() {
         await page.screenshot({ path: `/tmp/mamono-home-${viewport.width}.png`, fullPage: true });
       await noOverflow('home');
       await button('冒険へ出発').click();
-      await button('オートバトル開始').click();
+      await button('出撃チームを選ぶ').click();
+      await page.locator('.team-summary').first().click();
+      await button('このチームで出撃').click();
       await button('一時停止').click();
       await button('4倍').click();
       const arena = page.locator('.arena');
@@ -50,6 +52,8 @@ async function run() {
       await page.getByRole('heading', { name: '勝利！', exact: true }).waitFor();
       assert.ok(await page.getByText('新しい仲間が加入！', { exact: true }).isVisible());
       await nav('編成');
+      if (!(await page.locator('.formation-slot').count()))
+        await page.locator('.team-summary').first().click();
       assert.equal(await page.locator('.formation-slot').count(), 6);
       await button('自動編成').click();
       await noOverflow('teams');
@@ -73,7 +77,7 @@ async function run() {
       assert.ok(match);
       const answers = page.locator('.answer');
       const answerIndex = await answers.evaluateAll(
-        (buttons, correct) => buttons.findIndex(button => button.lastChild?.textContent.trim() === correct),
+        (buttons, correct) => buttons.findIndex((button) => button.lastChild?.textContent.trim() === correct),
         match.answer,
       );
       assert.ok(answerIndex >= 0);

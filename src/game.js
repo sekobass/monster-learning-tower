@@ -22,8 +22,10 @@ export function newGame() {
     items: Object.fromEntries(Object.keys(items).map((id) => [id, id === 'shard' ? 3 : 0])),
     owned: Object.fromEntries(starters.map((id) => [id, newMember()])),
     gear: { twig: 1, sword: 1, vest: 1 },
-    teams: [[starters[0], starters[1], null, null, starters[2], null]],
-    active: 0,
+    teams: [newTeam(1, 1, [starters[0], starters[1], null, null, starters[2], null])],
+    active: 1,
+    nextTeamId: 2,
+    teamSort: 'number',
     nextFloor: 1,
     wins: 0,
     battles: 0,
@@ -98,9 +100,9 @@ export function linksFor(team) {
       : [];
   });
 }
-export function lineup(game, index = game.active) {
-  const team = game.teams[index],
-    links = linksFor(team);
+export function lineup(game, teamId = game.active) {
+  const team = teamById(game, teamId)?.members ?? [];
+  const links = linksFor(team);
   return team.flatMap((id, slot) => {
     if (!id) return [];
     const member = game.owned[id],
@@ -116,25 +118,87 @@ export function lineup(game, index = game.active) {
     ];
   });
 }
-export const teamPower = (game, index = game.active) =>
-  lineup(game, index).reduce((total, u) => total + power(u.stats), 0);
-export const openTeams = (game) => config.teamUnlocks.filter((n) => game.nextFloor > n).length;
-export function addTeam(game) {
-  if (game.teams.length >= openTeams(game)) return false;
-  game.teams.push(Array(6).fill(null));
-  game.active = game.teams.length - 1;
+export const teamPower = (game, teamId = game.active) =>
+  lineup(game, teamId).reduce((total, unit) => total + power(unit.stats), 0);
+
+export const teamNameLimit = 24;
+export const teamSorts = {
+  number: 'チーム番号順',
+  created: '作成順',
+  power: '総合戦力順',
+  level: '平均レベル順',
+  sortie: '最終出撃日時順',
+};
+export function newTeam(id, number, members = Array(6).fill(null), name = `チーム ${number}`) {
+  return { id, number, name, members: [...members], lastSortie: null };
+}
+export const teamById = (game, teamId = game.active) => game.teams.find((team) => team.id === teamId);
+export function addTeam(game, sourceId = null) {
+  if (game.teams.length >= config.teamLimit) return null;
+  const source = sourceId === null ? null : teamById(game, sourceId);
+  if (sourceId !== null && !source) return null;
+  const numbers = new Set(game.teams.map((team) => team.number));
+  let number = 1;
+  while (numbers.has(number)) number++;
+  const name = source ? source.name.slice(0, teamNameLimit - 3) + 'の複製' : undefined;
+  const team = newTeam(game.nextTeamId++, number, source?.members, name);
+  game.teams.push(team);
+  game.active ??= team.id;
+  return team;
+}
+export function renameTeam(game, teamId, name) {
+  const team = teamById(game, teamId);
+  const trimmed = name.trim();
+  if (!team || !trimmed || trimmed.length > teamNameLimit) return false;
+  team.name = trimmed;
   return true;
 }
-export function setSlot(game, slot, id) {
-  if (!Number.isInteger(slot) || slot < 0 || slot >= 6 || (id && !game.owned[id])) return false;
-  const team = game.teams[game.active],
-    prev = id ? team.indexOf(id) : -1;
+export function deleteTeam(game, teamId) {
+  const index = game.teams.findIndex((team) => team.id === teamId);
+  if (index === -1) return false;
+  game.teams.splice(index, 1);
+  if (game.active === teamId) game.active = game.teams[0]?.id ?? null;
+  return true;
+}
+export function listTeams(game, query = '') {
+  const match = query.trim().normalize('NFKC').toLocaleLowerCase('ja');
+  const teams = game.teams.filter((team) =>
+    team.name.normalize('NFKC').toLocaleLowerCase('ja').includes(match),
+  );
+  const summaries = teams.map((team) => {
+    const units = lineup(game, team.id);
+    return {
+      team,
+      power: units.reduce((total, unit) => total + power(unit.stats), 0),
+      level: units.length ? units.reduce((total, unit) => total + unit.level, 0) / units.length : 0,
+    };
+  });
+  const order = {
+    created: (a, b) => a.team.id - b.team.id,
+    power: (a, b) => b.power - a.power,
+    level: (a, b) => b.level - a.level,
+    sortie: (a, b) => (b.team.lastSortie ?? 0) - (a.team.lastSortie ?? 0),
+  }[game.teamSort];
+  return summaries.sort((a, b) => (order?.(a, b) ?? 0) || a.team.number - b.team.number);
+}
+export function setSlot(game, slot, id, teamId = game.active) {
+  const team = teamById(game, teamId)?.members;
+  if (!team || !Number.isInteger(slot) || slot < 0 || slot >= 6 || (id && !Object.hasOwn(game.owned, id)))
+    return false;
+  const prev = id ? team.indexOf(id) : -1;
   if (prev >= 0 && prev !== slot) team[prev] = team[slot];
   team[slot] = id || null;
   return true;
 }
-export function autoTeam(game) {
-  const freq = (id) => game.teams.filter((team, i) => i !== game.active && team.includes(id)).length;
+export function autoTeam(game, teamId = game.active) {
+  const entry = teamById(game, teamId);
+  if (!entry) return;
+  const frequency = new Map();
+  for (const team of game.teams) {
+    if (team.id === teamId) continue;
+    for (const id of team.members.filter(Boolean)) frequency.set(id, (frequency.get(id) ?? 0) + 1);
+  }
+  const freq = (id) => Math.min(3, frequency.get(id) ?? 0);
   const candidates = Object.keys(game.owned)
     .sort((a, b) => rank(b) - rank(a))
     .slice(0, 13);
@@ -160,13 +224,13 @@ export function autoTeam(game) {
     }
   }
   const score = () =>
-    teamPower(game) +
+    teamPower(game, teamId) +
     linksFor(team).length * 28 +
     team.reduce(
       (sum, id, i) => sum + (id && preferred[i].includes(byId[id].role) ? 23 : 0) - (id ? freq(id) * 20 : 0),
       0,
     );
-  game.teams[game.active] = team;
+  entry.members = team;
   let value = score();
   for (let pass = 0; pass < 2; pass++) {
     for (let i = 0; i < 6; i++) {
@@ -186,25 +250,28 @@ export function autoTeam(game) {
     }
   }
 }
-export const comboFor = (game, index = game.active) => {
-  const members = game.teams[index].filter(Boolean);
+export function comboStatus(game, teamId = game.active, members = teamById(game, teamId)?.members ?? []) {
+  const activeMembers = members.filter(Boolean);
+  const required = Math.ceil(activeMembers.length / 2);
   const used = new Set(game.combo.flatMap((entry) => entry.members));
-  return members.length &&
-    members.filter((id) => !used.has(id)).length >= Math.ceil(members.length / 2) &&
-    !game.combo.some((entry) => entry.team === index)
-    ? Math.min(game.combo.length, config.battle.comboLimit)
-    : 0;
-};
-export function recordSortie(game, index, result) {
-  if (!result) {
+  const unused = activeMembers.filter((id) => !used.has(id)).length;
+  const repeated = game.combo.some((entry) => entry.team === teamId);
+  const stages = required && unused >= required && !repeated ? game.combo.length : 0;
+  return { stages, unused, required, repeated };
+}
+export const comboFor = (game, teamId = game.active) => comboStatus(game, teamId).stages;
+export function recordSortie(game, teamId, won, members = teamById(game, teamId)?.members ?? []) {
+  if (!won) {
     game.combo = [];
     return;
   }
-  const members = game.teams[index].filter(Boolean);
-  if (!game.combo.length || comboFor(game, index) > 0) {
-    game.combo.push({ team: index, members });
+  const participants = members.filter(Boolean);
+  if (!participants.length) return;
+  const entry = { team: teamId, members: participants };
+  if (comboStatus(game, teamId, participants).stages) {
+    game.combo.push(entry);
     game.combo = game.combo.slice(-config.battle.comboLimit);
-  } else game.combo = [{ team: index, members }];
+  } else game.combo = [entry];
 }
 export function recruit(game, id) {
   if (!byId[id]) return false;
@@ -358,16 +425,23 @@ export function upgrade(game, id, type) {
   game.owned[id] = previewUpgrade(game.owned[id], type);
   return true;
 }
-export function rewardsForBattle(game, floor, result, teamIndex, random = Math.random) {
+export function rewardsForBattle(
+  game,
+  floor,
+  result,
+  teamId,
+  random = Math.random,
+  participants = teamById(game, teamId)?.members ?? [],
+) {
   game.battles++;
   const xp = result.won ? 10 + Math.floor(floor.number * 0.6) : 3;
   const gold = result.won
     ? Math.round((12 + floor.number * 3) * (1 + result.combo * config.battle.comboLoot))
     : 0;
   game.gold += gold;
-  const levels = game.teams[teamIndex].filter((id) => id && grantXp(game.owned[id], xp));
+  const levels = participants.filter((id) => id && grantXp(game.owned[id], xp));
   const reward = { xp, gold, levels, gear: null, materials: {}, joins: [], duplicates: 0 };
-  recordSortie(game, teamIndex, result.won);
+  recordSortie(game, teamId, result.won, participants);
   if (!result.won) return reward;
   game.wins++;
   const first = game.nextFloor === floor.number;

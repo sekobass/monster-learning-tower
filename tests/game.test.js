@@ -95,13 +95,13 @@ test('同じシードの結果は再生速度ごとに一致し、標準戦は15
 });
 test('初回の魔塔報酬、加入、再戦、重複時の魂', () => {
   const state = fresh(),
-    first = g.rewardsForBattle(state, floors[0], { won: true, combo: 0 }, 0, () => 0.99);
+    first = g.rewardsForBattle(state, floors[0], { won: true, combo: 0 }, state.active, () => 0.99);
   assert.deepEqual(first.joins, ['bird']);
   assert.equal(state.nextFloor, 2);
   assert.ok(first.gear);
   assert.equal(g.recruit(state, 'bird'), false);
   assert.equal(state.items.essence, 1);
-  const replay = g.rewardsForBattle(state, floors[0], { won: true, combo: 0 }, 0, () => 0.99);
+  const replay = g.rewardsForBattle(state, floors[0], { won: true, combo: 0 }, state.active, () => 0.99);
   assert.equal(state.nextFloor, 2);
   assert.deepEqual(replay.joins, []);
   assert.equal(replay.gear, null);
@@ -162,45 +162,150 @@ test('装備の能力差・自動装備・個数管理・一括売却', () => {
 test('方向リンクは両者の実ステータスに反映される', () => {
   const state = fresh(),
     before = g.teamPower(state);
-  assert.equal(g.linksFor(state.teams[0]).length, 2);
+  assert.equal(g.linksFor(state.teams[0].members).length, 2);
   assert.ok(g.lineup(state)[0].stats.def > g.stats('seed', state.owned.seed).def);
   g.setSlot(state, 3, 'axolotl');
-  assert.equal(g.linksFor(state.teams[0]).length, 1);
+  assert.equal(g.linksFor(state.teams[0].members).length, 1);
   assert.ok(g.teamPower(state) < before);
   g.setSlot(state, 0, 'flame');
-  assert.equal(new Set(state.teams[0].filter(Boolean)).size, 3);
+  assert.equal(new Set(state.teams[0].members.filter(Boolean)).size, 3);
 });
-test('追加チームは段階開放され、最大5隊・各6枠', () => {
+test('開始直後に無料で50チームを作成でき、空チームは出撃戦力ゼロ', () => {
   const state = fresh();
-  assert.equal(g.addTeam(state), false);
-  state.nextFloor = 18;
-  for (let i = 1; i < 5; i++) assert.equal(g.addTeam(state), true);
-  assert.equal(g.addTeam(state), false);
-  assert.ok(state.teams.every((team) => team.length === 6));
-  g.autoTeam(state);
-  assert.equal(state.teams[4].filter(Boolean).length, 3);
+  const { gold, points } = state;
+  for (let i = 1; i < 50; i++) {
+    const team = g.addTeam(state);
+    assert.equal(team.number, i + 1);
+    assert.equal(team.members.length, 6);
+    assert.equal(g.teamPower(state, team.id), 0);
+  }
+  assert.equal(g.addTeam(state), null);
+  assert.equal(g.addTeam(state, 1), null);
+  assert.equal(state.nextFloor, 1);
+  assert.equal(state.gold, gold);
+  assert.equal(state.points, points);
+  assert.deepEqual(s.importSave(s.exportSave(state)), state);
 });
-test('出撃コンボは連勝・十分な別メンバーを要求し、上限内で強化', () => {
+
+test('複製・名称変更・削除と登録枠の独立性', () => {
   const state = fresh();
-  state.nextFloor = 18;
-  for (let i = 0; i < 4; i++) g.addTeam(state);
-  for (const [i, id] of ['bird', 'cat', 'tiger', 'horse'].entries()) {
+  const copied = g.addTeam(state, state.active);
+  assert.deepEqual(copied.members, state.teams[0].members);
+  assert.equal(g.renameTeam(state, copied.id, ' 風の隊 '), true);
+  assert.equal(copied.name, '風の隊');
+  assert.equal(g.renameTeam(state, copied.id, '　'), false);
+  g.setSlot(state, 2, 'seed', copied.id);
+  assert.equal(copied.members[0], null);
+  assert.equal(state.teams[0].members[0], 'seed');
+  state.active = copied.id;
+  assert.equal(g.deleteTeam(state, copied.id), true);
+  assert.equal(state.active, 1);
+  const replacement = g.addTeam(state);
+  assert.equal(replacement.number, copied.number);
+  assert.ok(replacement.id > copied.id);
+  assert.ok(g.deleteTeam(state, 1));
+  assert.ok(g.deleteTeam(state, replacement.id));
+  assert.equal(state.active, null);
+  assert.equal(g.teamPower(state), 0);
+  assert.equal(Object.keys(state.owned).length, 3);
+  assert.deepEqual(s.importSave(s.exportSave(state)), state);
+});
+
+test('番号・作成・戦力・平均レベル・最終出撃の並べ替えと名称検索', () => {
+  const state = fresh();
+  const older = g.addTeam(state);
+  const highLevel = g.addTeam(state);
+  g.deleteTeam(state, older.id);
+  const newest = g.addTeam(state);
+  g.renameTeam(state, newest.id, 'Ａ隊');
+  g.renameTeam(state, highLevel.id, '青隊');
+  g.setSlot(state, 0, 'axolotl', highLevel.id);
+  state.owned.axolotl.level = 3;
+  newest.lastSortie = 4000;
+  highLevel.lastSortie = 2000;
+  const ordered = (sort) => {
+    state.teamSort = sort;
+    return g.listTeams(state).map(({ team }) => team.id);
+  };
+  assert.deepEqual(ordered('number'), [1, newest.id, highLevel.id]);
+  assert.deepEqual(ordered('created'), [1, highLevel.id, newest.id]);
+  assert.deepEqual(ordered('power'), [1, highLevel.id, newest.id]);
+  assert.deepEqual(ordered('level'), [highLevel.id, 1, newest.id]);
+  assert.deepEqual(ordered('sortie'), [newest.id, highLevel.id, 1]);
+  assert.deepEqual(
+    g.listTeams(state, ' a ').map(({ team }) => team.id),
+    [newest.id],
+  );
+  assert.equal(s.importSave(s.exportSave(state)).teamSort, 'sortie');
+});
+
+test('共有するマモノの修行効果は編成先の全チームの平均レベルと総合戦力に反映される', () => {
+  const state = fresh();
+  const second = g.addTeam(state);
+  g.setSlot(state, 3, 'seed', second.id);
+  const before = g.listTeams(state);
+  train(state, 4);
+  g.listTeams(state).forEach((row, index) => {
+    assert.ok(row.level > before[index].level);
+    assert.ok(row.power > before[index].power);
+  });
+});
+
+test('出撃コンボは実際に出撃した個体を照合し、複製や番号の再利用では発動しない', () => {
+  const state = fresh();
+  const original = state.active;
+  const copy = g.addTeam(state, original);
+  const units = ['bird', 'cat', 'tiger', 'horse'].map((id) => {
     g.recruit(state, id);
-    state.teams[i + 1][0] = id;
+    const team = g.addTeam(state);
+    g.setSlot(state, 0, id, team.id);
+    return team;
+  });
+  g.recordSortie(state, original, true);
+  assert.equal(g.comboFor(state, original), 0);
+  assert.equal(g.comboFor(state, copy.id), 0);
+  g.deleteTeam(state, original);
+  const sameNumber = g.addTeam(state, copy.id);
+  assert.equal(sameNumber.number, 1);
+  assert.equal(g.comboFor(state, sameNumber.id), 0);
+  assert.equal(s.importSave(s.exportSave(state)).combo[0].members[0], 'seed');
+  for (const [i, team] of units.entries()) {
+    assert.equal(g.comboFor(state, team.id), Math.min(3, i + 1));
+    assert.equal(b.battleFor(state, floors[0], 15, team.id).combo, Math.min(3, i + 1));
+    g.recordSortie(state, team.id, true);
   }
-  g.recordSortie(state, 0, true);
-  assert.equal(g.comboFor(state, 0), 0);
-  for (let i = 1; i < 4; i++) {
-    assert.equal(g.comboFor(state, i), i);
-    g.recordSortie(state, i, true);
-  }
-  assert.equal(g.comboFor(state, 4), 3);
-  assert.equal(b.battleFor(state, floors[0], 15, 4).combo, 3);
-  g.recordSortie(state, 4, false);
-  assert.equal(g.comboFor(state, 0), 0);
-  state.teams[1] = [...state.teams[0]];
-  g.recordSortie(state, 0, true);
-  assert.equal(g.comboFor(state, 1), 0);
+  g.recordSortie(state, units.at(-1).id, false);
+  assert.equal(g.comboFor(state, copy.id), 0);
+});
+
+test('v1セーブをチームの編成・攻略・学習履歴・装備・出撃履歴を保持して移行', () => {
+  const state = fresh();
+  train(state, 8);
+  g.autoGear(state, 'seed');
+  state.nextFloor = 9;
+  const copy = g.addTeam(state, 1);
+  g.setSlot(state, 0, '', copy.id);
+  const { nextTeamId, teamSort, ...legacy } = state;
+  legacy.version = 1;
+  legacy.active = 1;
+  legacy.teams = state.teams.map((team) => team.members);
+  legacy.combo = [{ team: 0, members: ['seed', 'flame', 'axolotl'] }];
+  const storage = { getItem: () => JSON.stringify(legacy) };
+  const migrated = s.loadGame(storage);
+  assert.equal(migrated.version, 2);
+  assert.equal(migrated.active, copy.id);
+  assert.equal(migrated.nextTeamId, nextTeamId);
+  assert.equal(migrated.teamSort, teamSort);
+  assert.deepEqual(
+    migrated.teams.map((team) => team.members),
+    legacy.teams,
+  );
+  assert.equal(migrated.teams[0].lastSortie, null);
+  assert.equal(migrated.combo[0].team, 1);
+  for (const key of ['owned', 'gear', 'nextFloor', 'points', 'history', 'claim', 'items'])
+    assert.deepEqual(migrated[key], legacy[key]);
+  assert.equal(g.comboFor(migrated, copy.id), 0);
+  assert.deepEqual(s.importSave(s.exportSave(migrated)), migrated);
 });
 test('階のボス配置、エリア切替、修行条件', () => {
   const state = fresh();
